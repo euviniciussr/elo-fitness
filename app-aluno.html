@@ -1214,7 +1214,7 @@ aside + * table{display:block!important;overflow-x:auto!important}
           <sc-for list="{{ chat }}" as="m" hint-placeholder-count="4">
             <div style="max-width:76%;align-self:{{ m.align }};background:{{ m.bg }};border:1px solid {{ m.border }};border-radius:12px;padding:11px 15px;">
               <div style="font-size:13px;color:{{ m.color }};line-height:1.5;text-wrap:pretty;">{{ m.texto }}</div>
-              <div style="font-size:10.5px;color:#66707e;margin-top:5px;text-align:right;">{{ m.hora }}</div>
+              <div style="font-size:10.5px;color:{{ m.horaColor }};margin-top:5px;text-align:right;">{{ m.hora }}</div>
             </div>
           </sc-for>
         </div>
@@ -2647,9 +2647,13 @@ class Component extends DCLogic {
         texto: m.texto,
         hora: new Date(m.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }),
         align: m.remetente === 'aluno' ? 'flex-end' : 'flex-start',
-        bg: m.remetente === 'aluno' ? 'rgba(249,115,22,.12)' : '#131a26',
-        border: m.remetente === 'aluno' ? 'rgba(249,115,22,.3)' : '#1e2633',
-        color: '#e5e9f0'
+        // Balão próprio em laranja sólido + texto branco: o tema claro
+        // transforma rgba(249,115,22,.12) em preto, e o texto também virava
+        // preto (ficava ilegível). Cores sólidas fora do mapa não mudam.
+        bg: m.remetente === 'aluno' ? '#f97316' : '#131a26',
+        border: m.remetente === 'aluno' ? '#f97316' : '#1e2633',
+        color: m.remetente === 'aluno' ? '#ffffff' : '#e5e9f0',
+        horaColor: m.remetente === 'aluno' ? 'rgba(255,255,255,.8)' : '#66707e'
       })),
       mensagemTexto: this.state.mensagemTexto,
       onMensagemChange: (e) => this.setState({ mensagemTexto: e.target.value }),

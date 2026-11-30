@@ -2977,7 +2977,7 @@ async function renderMensagensTab(container) {
     naoLidas.forEach(m => { m.lida = true; });
   }
 
-  const box = el('<div style="background:#10151f;border:1px solid #1a2130;border-radius:16px;display:flex;flex-direction:column;min-height:440px;"></div>');
+  const box = el('<div style="background:var(--bg-3);border:1px solid var(--borda-forte);border-radius:16px;display:flex;flex-direction:column;min-height:440px;"></div>');
   const lista = el('<div style="flex:1;padding:18px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;max-height:520px;"></div>');
   if (!mensagensList.length) {
     lista.appendChild(el('<div class="empty" style="margin:auto;">Nenhuma mensagem ainda.</div>'));
@@ -2986,16 +2986,16 @@ async function renderMensagensTab(container) {
     const souEu = m.remetente === 'trainer';
     const hora = new Date(m.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     lista.appendChild(el(
-      '<div style="max-width:76%;align-self:' + (souEu ? 'flex-end' : 'flex-start') + ';background:' + (souEu ? 'rgba(249,115,22,.12)' : '#131a26') + ';border:1px solid ' + (souEu ? 'rgba(249,115,22,.3)' : '#1e2633') + ';border-radius:12px;padding:11px 15px;">' +
-      '<div style="font-size:13px;color:#e5e9f0;line-height:1.5;">' + esc(m.texto) + '</div>' +
-      '<div style="font-size:10.5px;color:#66707e;margin-top:5px;text-align:right;">' + hora + '</div>' +
+      '<div style="max-width:76%;align-self:' + (souEu ? 'flex-end' : 'flex-start') + ';background:' + (souEu ? '#f97316' : 'var(--bg-hover)') + ';border:1px solid ' + (souEu ? '#f97316' : 'var(--bg-ativo)') + ';border-radius:12px;padding:11px 15px;">' +
+      '<div style="font-size:13px;color:' + (souEu ? '#ffffff' : 'var(--texto)') + ';line-height:1.5;">' + esc(m.texto) + '</div>' +
+      '<div style="font-size:10.5px;color:' + (souEu ? 'rgba(255,255,255,.8)' : 'var(--texto-3)') + ';margin-top:5px;text-align:right;">' + hora + '</div>' +
       '</div>'
     ));
   });
   box.appendChild(lista);
 
-  const rodape = el('<div style="display:flex;gap:10px;padding:14px 18px;border-top:1px solid #171d29;"></div>');
-  const input = el('<input placeholder="Mensagem pro aluno…" style="flex:1;background:#0d1119;border:1px solid #1e2633;border-radius:10px;padding:11px 15px;color:#e5e9f0;font-family:inherit;font-size:13px;outline:none;min-width:0;">');
+  const rodape = el('<div style="display:flex;gap:10px;padding:14px 18px;border-top:1px solid var(--borda-forte);"></div>');
+  const input = el('<input placeholder="Mensagem pro aluno…" style="flex:1;background:var(--bg-2);border:1px solid var(--bg-ativo);border-radius:10px;padding:11px 15px;color:var(--texto);font-family:inherit;font-size:13px;outline:none;min-width:0;">');
   const btn = el('<button class="btn btn-primary">' + (mensagemEnviando ? 'Enviando…' : 'Enviar') + '</button>');
   btn.disabled = mensagemEnviando;
   async function enviar() {
