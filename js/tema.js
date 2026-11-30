@@ -107,10 +107,30 @@ function temaConverterElemento(el) {
   if (convertido !== style) el.setAttribute('style', convertido);
 }
 
+// Gráficos SVG (ex.: faturamento no dashboard) definem cor nos atributos
+// stroke/fill, não em style="" — sem isso as linhas de grade ficavam escuras
+// no tema claro. Guarda o original em data-tema-<attr> pra restaurar.
+const TEMA_ATTRS_SVG = ['stroke', 'fill'];
+function temaConverterAttrsSvg(el) {
+  TEMA_ATTRS_SVG.forEach(function (attr) {
+    const v = el.getAttribute(attr);
+    if (!v) return;
+    const destino = TEMA_MAPA_CLARO[v.trim().toLowerCase()];
+    if (!destino) return;
+    const chave = 'tema' + attr.charAt(0).toUpperCase() + attr.slice(1);
+    if (el.dataset[chave] === undefined) el.dataset[chave] = v;
+    el.setAttribute(attr, destino);
+  });
+}
+
 function temaConverterArvore(raiz) {
   if (raiz.nodeType !== 1) return;
   if (raiz.hasAttribute && raiz.hasAttribute('style')) temaConverterElemento(raiz);
-  if (raiz.querySelectorAll) raiz.querySelectorAll('[style]').forEach(temaConverterElemento);
+  if (raiz.hasAttribute && (raiz.hasAttribute('stroke') || raiz.hasAttribute('fill'))) temaConverterAttrsSvg(raiz);
+  if (raiz.querySelectorAll) {
+    raiz.querySelectorAll('[style]').forEach(temaConverterElemento);
+    raiz.querySelectorAll('[stroke],[fill]').forEach(temaConverterAttrsSvg);
+  }
 }
 
 // O atributo `style-hover="..."` usado nas páginas x-dc não vira um
@@ -162,13 +182,16 @@ function temaObservar() {
     if (temaAtual() !== 'claro') return;
     temaObserver.disconnect();
     mutacoes.forEach(function (m) {
-      if (m.type === 'attributes' && m.target) temaConverterElemento(m.target);
+      if (m.type === 'attributes' && m.target) {
+        if (m.attributeName === 'style') temaConverterElemento(m.target);
+        else temaConverterAttrsSvg(m.target);
+      }
       if (m.type === 'childList') m.addedNodes.forEach(temaConverterArvore);
     });
     temaConverterHoverRules();
-    temaObserver.observe(document.body, { attributes: true, attributeFilter: ['style'], subtree: true, childList: true });
+    temaObserver.observe(document.body, { attributes: true, attributeFilter: ['style', 'stroke', 'fill'], subtree: true, childList: true });
   });
-  temaObserver.observe(document.body, { attributes: true, attributeFilter: ['style'], subtree: true, childList: true });
+  temaObserver.observe(document.body, { attributes: true, attributeFilter: ['style', 'stroke', 'fill'], subtree: true, childList: true });
 }
 
 // Barras de rolagem: cada página fixa `::-webkit-scrollbar-thumb{background:#1e2633}`
@@ -225,6 +248,10 @@ function temaAplicarNoDom(tema) {
     document.querySelectorAll('[data-tema-original]').forEach(function (el) {
       el.setAttribute('style', el.dataset.temaOriginal);
       delete el.dataset.temaOriginal;
+    });
+    document.querySelectorAll('[data-tema-stroke],[data-tema-fill]').forEach(function (el) {
+      if (el.dataset.temaStroke !== undefined) { el.setAttribute('stroke', el.dataset.temaStroke); delete el.dataset.temaStroke; }
+      if (el.dataset.temaFill !== undefined) { el.setAttribute('fill', el.dataset.temaFill); delete el.dataset.temaFill; }
     });
   }
   // O <head> de cada página esconde o body enquanto o tema claro não foi
