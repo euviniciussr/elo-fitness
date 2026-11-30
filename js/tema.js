@@ -227,6 +227,10 @@ function temaAplicarNoDom(tema) {
       delete el.dataset.temaOriginal;
     });
   }
+  // O <head> de cada página esconde o body enquanto o tema claro não foi
+  // aplicado (evita piscar escuro ao trocar de página). Já convertido, libera.
+  const pre = document.getElementById('tema-pre');
+  if (pre) pre.remove();
 }
 
 function temaTabelaDaConta() {
@@ -302,11 +306,13 @@ var TEMA_CSS_ANCORADO = 'position:relative;width:38px;height:38px;border-radius:
 // "Voltar" em montar-treino.html), e 16px ficava em cima deles.
 // Descer alguns pixels funciona em qualquer página sem precisar saber
 // a posição exata de cada uma.
-var TEMA_CSS_FIXO = 'position:fixed;top:64px;right:16px;z-index:99998;width:38px;height:38px;border-radius:50%;border:1px solid;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.15);';
+var TEMA_CSS_FIXO = 'position:absolute;top:64px;right:16px;z-index:99998;width:38px;height:38px;border-radius:50%;border:1px solid;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.15);';
 
 function temaGarantirBotaoNoLugar() {
   let btn = document.getElementById('tema-toggle-btn');
-  const anchor = document.getElementById('tema-toggle-anchor');
+  // Marcador escondido (ex.: menu lateral some no celular) não conta.
+  let anchor = document.getElementById('tema-toggle-anchor');
+  if (anchor && !anchor.getClientRects().length) anchor = null;
   let mudou = false;
   if (anchor) {
     if (!btn) { btn = temaCriarBotao(); mudou = true; }
@@ -321,10 +327,10 @@ function temaGarantirBotaoNoLugar() {
       btn.style.cssText = TEMA_CSS_ANCORADO;
       mudou = true;
     }
-  } else if (!btn) {
-    btn = temaCriarBotao();
-    btn.style.cssText = TEMA_CSS_FIXO;
+  } else if (!btn || btn.parentElement !== document.body) {
+    if (!btn) btn = temaCriarBotao();
     document.body.appendChild(btn);
+    btn.style.cssText = TEMA_CSS_FIXO;
     mudou = true;
   }
   // Só mexe no botão (innerHTML/estilo) quando ele acabou de ser
@@ -339,6 +345,7 @@ function temaInserirBotao() {
   temaGarantirBotaoNoLugar();
   const obs = new MutationObserver(function () { temaGarantirBotaoNoLugar(); });
   obs.observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('resize', temaGarantirBotaoNoLugar);
 }
 
 (function temaInit() {
