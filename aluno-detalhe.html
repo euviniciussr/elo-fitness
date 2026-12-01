@@ -137,6 +137,9 @@ textarea{resize:vertical;min-height:52px;}
 
 .warn-box{background:rgba(249,115,22,.08);border:1px solid rgba(249,115,22,.3);border-radius:12px;padding:14px 16px;font-size:12.5px;color:var(--texto);margin-bottom:14px;}
 .sexo-row{display:flex;gap:8px;}
+.seg-periodo{display:inline-flex;background:var(--bg-2);border:1px solid var(--bg-ativo);border-radius:999px;padding:3px;gap:2px;}
+.seg-periodo button{border:none;background:none;color:var(--texto-2);font-family:inherit;font-size:13px;font-weight:700;padding:7px 18px;border-radius:999px;cursor:pointer;}
+.seg-periodo button.ativo{background:#f97316;color:#fff;}
 .atalho-chip{background:var(--bg-2);border:1px solid var(--bg-ativo);color:var(--texto-2);font-size:12.5px;font-weight:700;padding:7px 12px;border-radius:999px;cursor:pointer;user-select:none;}
 .atalho-chip:hover{border-color:#f97316;color:#f97316;}
 .sexo-row .chip{flex:1;text-align:center;background:var(--bg-2);border:1px solid var(--bg-ativo);color:var(--texto-2);font-size:13px;font-weight:700;padding:10px;border-radius:9px;cursor:pointer;}
@@ -1549,6 +1552,7 @@ function planoBadgeHtml() {
   return '<span class="badge" style="color:' + info.cor + ';background:' + info.bg + ';">' + esc(info.label.toUpperCase()) + '</span>';
 }
 
+const PERIODO_SUFIXO = { mensal: '/mês', anual: '/ano' };
 function moedaBr(v) {
   return v == null || v === '' ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
@@ -1592,7 +1596,8 @@ function renderPlanoTab(container) {
         '<div class="field-row" style="margin:14px 0 0;">' +
           '<div><div class="list-row-meta">Início</div><div style="font-size:14px;font-weight:700;margin-top:3px;">' + dataBr(cliente.plano_data_inicio) + '</div></div>' +
           '<div><div class="list-row-meta">Vencimento</div><div style="font-size:14px;font-weight:700;margin-top:3px;">' + (cliente.plano_data_expiracao ? dataBr(cliente.plano_data_expiracao) : 'Sem vencimento') + '</div></div>' +
-          '<div><div class="list-row-meta">Valor</div><div style="font-size:14px;font-weight:700;margin-top:3px;">' + (cliente.plano_valor != null ? esc(moedaBr(cliente.plano_valor)) : 'Não informado') + '</div></div>' +
+          '<div><div class="list-row-meta">Valor</div><div style="font-size:14px;font-weight:700;margin-top:3px;">' + (cliente.plano_valor != null ? esc(moedaBr(cliente.plano_valor) + (PERIODO_SUFIXO[cliente.plano_periodicidade] || '')) : 'Não informado') + '</div></div>' +
+          '<div><div class="list-row-meta">Cobrança</div><div style="font-size:14px;font-weight:700;margin-top:3px;">' + (cliente.plano_periodicidade === 'anual' ? 'Anual' : cliente.plano_periodicidade === 'mensal' ? 'Mensal' : 'Não informada') + '</div></div>' +
         '</div>' +
       '</div>'
     ));
@@ -1634,7 +1639,7 @@ function renderPlanoTab(container) {
           '<div class="list-row-meta">' + new Date(h.created_at).toLocaleDateString('pt-BR') + '</div>' +
         '</div>' +
         '<div class="list-row-meta" style="margin-top:4px;">' + esc(dataBr(h.data_inicio) + ' a ' + (h.data_vencimento ? dataBr(h.data_vencimento) : 'sem vencimento')) +
-          (h.valor != null ? ' · ' + esc(moedaBr(h.valor)) : '') +
+          (h.valor != null ? ' · ' + esc(moedaBr(h.valor) + (PERIODO_SUFIXO[h.periodicidade] || '')) : '') +
           ' · <span style="color:' + st.cor + ';font-weight:700;">' + esc(st.label) + '</span></div>' +
         antes +
       '</div>'
@@ -1679,12 +1684,25 @@ function renderPlanoForm(container) {
   planosSugestoes.forEach(n => { const o = document.createElement('option'); o.value = n; dl.appendChild(o); });
   box.appendChild(el('<label>Plano contratado</label>')); box.appendChild(plano); box.appendChild(dl);
 
+  // Tarja Mensal | Anual: define se o valor é por mês ou por ano e já
+  // ajusta o vencimento (1 mês / 1 ano depois do início).
+  let periodicidade = cliente.plano_periodicidade || 'mensal';
+  const seg = el('<div class="seg-periodo" role="group" aria-label="Cobrança"><button type="button" data-p="mensal">Mensal</button><button type="button" data-p="anual">Anual</button></div>');
+  const segWrap = el('<div style="margin-top:14px;"></div>');
+  segWrap.appendChild(el('<label>Cobrança</label>')); segWrap.appendChild(seg);
+  box.appendChild(segWrap);
   const valor = el('<input type="text" inputmode="decimal" placeholder="Ex: R$ 300,00" autocomplete="off">');
   const valorIni = cliente.plano_valor;
   valor.value = valorIni != null ? Number(valorIni).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
   const valorWrap = el('<div style="margin-top:14px;"></div>');
-  valorWrap.appendChild(el('<label>Valor do plano (R$)</label>')); valorWrap.appendChild(valor);
+  const valorLabel = el('<label>Valor mensal (R$)</label>');
+  valorWrap.appendChild(valorLabel); valorWrap.appendChild(valor);
   box.appendChild(valorWrap);
+  function pintarPeriodo() {
+    seg.querySelectorAll('button').forEach(b => b.classList.toggle('ativo', b.dataset.p === periodicidade));
+    valorLabel.textContent = periodicidade === 'anual' ? 'Valor anual (R$)' : 'Valor mensal (R$)';
+  }
+  pintarPeriodo();
   // Escolheu um plano que já usou com outro aluno: sugere o mesmo valor.
   plano.addEventListener('input', () => {
     const v = planoValorPorNome[plano.value.trim()];
@@ -1711,6 +1729,13 @@ function renderPlanoForm(container) {
     atalhos.appendChild(c);
   });
   box.appendChild(atalhos);
+  seg.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    periodicidade = b.dataset.p;
+    pintarPeriodo();
+    if (inicio.value && modo !== 'valor') venc.value = somarDiasStr(inicio.value, periodicidade === 'anual' ? 365 : 30);
+  });
 
   let statusVal = (modo === 'corrigir' || modo === 'valor') ? (cliente.plano_status || 'ativo') : 'ativo';
   if (modo === 'corrigir') {
@@ -1739,7 +1764,7 @@ function renderPlanoForm(container) {
     if (valorNum != null && (isNaN(valorNum) || valorNum < 0)) { erro.textContent = 'Valor inválido. Use por exemplo 300,00.'; erro.style.display = ''; return; }
     const tipo = { definir: 'contratacao', alterar: 'alteracao', renovar: 'renovacao', corrigir: null, valor: 'alteracao' }[modo];
     salvarBtn.disabled = true; salvarBtn.textContent = 'Salvando...';
-    const msg = await salvarPlano({ plano: plano.value.trim(), inicio: inicio.value, vencimento: venc.value || null, status: statusVal, tipo, valor: valorNum });
+    const msg = await salvarPlano({ plano: plano.value.trim(), inicio: inicio.value, vencimento: venc.value || null, status: statusVal, tipo, valor: valorNum, periodicidade });
     if (msg) { erro.textContent = msg; erro.style.display = ''; salvarBtn.disabled = false; salvarBtn.textContent = 'Salvar plano'; }
   });
   actions.appendChild(cancelBtn); actions.appendChild(salvarBtn);
@@ -1748,11 +1773,12 @@ function renderPlanoForm(container) {
 }
 
 // Retorna mensagem de erro (string) ou null em caso de sucesso.
-async function salvarPlano({ plano, inicio, vencimento, status, tipo, valor }) {
+async function salvarPlano({ plano, inicio, vencimento, status, tipo, valor, periodicidade }) {
   const { data, error } = await supabaseClient.rpc('salvar_plano_aluno', {
     p_cliente_id: cliente.id, p_plano: plano, p_data_inicio: inicio,
     p_data_vencimento: vencimento, p_status: status || 'ativo', p_tipo: tipo,
-    p_valor: valor == null ? null : valor
+    p_valor: valor == null ? null : valor,
+    p_periodicidade: periodicidade || null
   });
   if (error) { const m = 'Não foi possível salvar o plano: ' + error.message; if (!planoFormOpen) alert(m); return m; }
   Object.assign(cliente, data);
