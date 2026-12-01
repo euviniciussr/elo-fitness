@@ -1416,6 +1416,8 @@ class Component extends DCLogic {
       const foto = await FotoPerfil.enviar(file, 'aluno');
       const { error } = await supabaseClient.auth.updateUser({ data: { foto_perfil_aluno: foto.path } });
       if (error) throw new Error(error.message);
+      // Cópia em clientes.foto_url pro personal ver a foto (0072).
+      await supabaseClient.rpc('definir_minha_foto_aluno', { p_path: foto.path });
       FotoPerfil.limparAntigas('aluno', foto.path);
       this.setState({ fotoPerfilEnviando: false, fotoPerfilSalva: true, alunoFotoUrl: foto.url });
       setTimeout(() => this.setState({ fotoPerfilSalva: false }), 1800);
@@ -2668,8 +2670,8 @@ class Component extends DCLogic {
 
 
 <script>window.CHAT_DOCK_LADO = 'aluno';</script>
-<script src="js/chat.js?v=3"></script>
-<script src="js/chat-dock.js?v=2"></script>
+<script src="js/chat.js?v=4"></script>
+<script src="js/chat-dock.js?v=3"></script>
 <script>window.TEMA_CONTA = 'cliente';</script>
 <script src="js/tema.js?v=11"></script>
 <script src="/js/instalar-app.js?v=6"></script>

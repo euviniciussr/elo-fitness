@@ -411,12 +411,23 @@ html[data-tema="claro"] .chat-av{background:#fff1e6;}
       if (i >= 0) mensagens[i] = Object.assign({}, mensagens[i], m);
     }
 
+    // Avisos do sino do tipo "X enviou uma mensagem" desta conversa: quem
+    // leu a conversa já viu, não podem continuar contando como não lidos.
+    async function limparAvisosDeMensagem() {
+      await supabaseClient.from('notificacoes').update({ lida: true })
+        .eq('cliente_id', clienteId).eq('destino', lado).eq('lida', false)
+        .ilike('titulo', '%enviou uma mensagem%');
+    }
+
     async function marcarLidas() {
       if (document.visibilityState !== 'visible') return;
-      if (!mensagens.some(function (m) { return m.remetente === outroLado && !m.lida; })) return;
-      mensagens.forEach(function (m) { if (m.remetente === outroLado) m.lida = true; });
-      await supabaseClient.rpc('marcar_mensagens_lidas', { p_cliente_id: clienteId });
-      if (opts.onAtividade) opts.onAtividade();
+      const tinha = mensagens.some(function (m) { return m.remetente === outroLado && !m.lida; });
+      if (tinha) {
+        mensagens.forEach(function (m) { if (m.remetente === outroLado) m.lida = true; });
+        await supabaseClient.rpc('marcar_mensagens_lidas', { p_cliente_id: clienteId });
+      }
+      await limparAvisosDeMensagem();
+      if (tinha && opts.onAtividade) opts.onAtividade();
     }
 
     async function carregar() {

@@ -450,7 +450,7 @@ a{color:#f97316;text-decoration:none;}a:hover{color:#fb923c;}
         <div style="display:flex;flex-direction:column;">
           <sc-for list="{{ alunos }}" as="a" hint-placeholder-count="3">
             <div style="display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:14px;padding:11px 0;border-top:1px solid #171d29;">
-              <div style="width:34px;height:34px;border-radius:50%;background:rgba(249,115,22,.15);color:#f97316;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;">{{ a.initials }}</div>
+              <div style="width:34px;height:34px;border-radius:50%;background:rgba(249,115,22,.15);color:#f97316;background-image:{{ a.foto }};background-size:cover;background-position:center;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;">{{ a.initials }}</div>
               <div><div style="font-size:13px;font-weight:700;">{{ a.name }}</div><div style="font-size:11px;color:#66707e;">{{ a.email }}</div></div>
               <span style="font-size:11px;color:#9aa4b2;">{{ a.plano }}</span>
               <span style="font-size:11px;font-weight:700;color:#4ade80;background:rgba(74,222,128,.1);border:1px solid rgba(74,222,128,.25);padding:3px 12px;border-radius:999px;">Ativo</span>
@@ -679,6 +679,7 @@ class Component extends DCLogic {
     const ticket = (lista) => lista.length ? soma(lista) / lista.length : 0;
     const clientesAtivos = this.state.clientes.filter(c => c.status === 'ativo');
     const iniciais = (nome) => (nome || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
+    const fotoAluno = (c) => c && c.foto_url ? 'url("' + supabaseClient.storage.from('fotos-perfil').getPublicUrl(c.foto_url).data.publicUrl + '")' : 'none';
     const pct = Math.min(100, Math.round(fat / meta * 100));
     const falta = Math.max(0, meta - fat);
     const brl = (n) => 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -782,7 +783,7 @@ class Component extends DCLogic {
         { label: 'Desistências · 30d', value: '0', icon: '' }
       ],
       alunos: clientesAtivos.map(c => ({
-        initials: iniciais(c.nome), name: c.nome, email: c.email || '', plano: c.plano || '—'
+        initials: c.foto_url ? '' : iniciais(c.nome), foto: fotoAluno(c), name: c.nome, email: c.email || '', plano: c.plano || '—'
       })),
       semAlunos: clientesAtivos.length === 0,
       alunosVinculadosTexto: this.state.clientes.length + ' aluno' + (this.state.clientes.length === 1 ? '' : 's') + ' vinculado' + (this.state.clientes.length === 1 ? '' : 's'),
@@ -848,10 +849,10 @@ document.addEventListener('click', function(e){
 })();
 </script>
 <script>window.CHAT_DOCK_LADO = 'trainer';</script>
-<script src="js/chat.js?v=3"></script>
-<script src="js/chat-dock.js?v=2"></script>
+<script src="js/chat.js?v=4"></script>
+<script src="js/chat-dock.js?v=3"></script>
 <script>window.TEMA_CONTA = 'trainer';</script>
-<script src="js/chat-badge.js?v=1"></script>
+<script src="js/chat-badge.js?v=2"></script>
 <script src="js/tema.js?v=11"></script>
 <script src="/js/instalar-app.js?v=6"></script>
 </body></html>

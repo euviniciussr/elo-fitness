@@ -87,6 +87,10 @@
     }
   }
 
+  function fotoDe(c) {
+    return c && c.foto_url ? supabaseClient.storage.from('fotos-perfil').getPublicUrl(c.foto_url).data.publicUrl : '';
+  }
+
   function previa(c) {
     if (!c.ultima_em) return 'Toque para começar a conversa';
     const quem = c.ultima_remetente === 'trainer' ? 'Você: ' : '';
@@ -114,7 +118,7 @@
       const it = e.target.closest('.cd-item');
       if (!it) return;
       const c = conversas.find(function (x) { return x.cliente_id === it.dataset.id; });
-      if (c) abrirJanela(c.cliente_id, { nome: c.nome, trainerId: uid, subtitulo: 'Aluno', linkPerfil: 'aluno-detalhe.html?cliente_id=' + c.cliente_id + '&cliente_nome=' + encodeURIComponent(c.nome || '') });
+      if (c) abrirJanela(c.cliente_id, { nome: c.nome, trainerId: uid, subtitulo: 'Aluno', fotoUrl: fotoDe(c), linkPerfil: 'aluno-detalhe.html?cliente_id=' + c.cliente_id + '&cliente_nome=' + encodeURIComponent(c.nome || '') });
     });
     dock.appendChild(painel);
   }
@@ -129,7 +133,7 @@
     if (!itens.length) { alvo.innerHTML = '<div class="cd-vazio">' + (conversas.length ? 'Nenhum aluno encontrado.' : 'Você ainda não tem alunos.') + '</div>'; return; }
     alvo.innerHTML = itens.map(function (c) {
       const nl = c.nao_lidas > 0;
-      return '<div class="cd-item' + (nl ? ' nl' : '') + '" data-id="' + c.cliente_id + '">' + ChatConversa.avatarHtml('', c.nome, 40) +
+      return '<div class="cd-item' + (nl ? ' nl' : '') + '" data-id="' + c.cliente_id + '">' + ChatConversa.avatarHtml(fotoDe(c), c.nome, 40) +
         '<div class="cd-item-info"><div class="cd-item-nome">' + esc(c.nome) + '</div><div class="cd-item-prev">' + esc(previa(c)) + '</div></div>' +
         (nl ? badgeHtml(c.nao_lidas) : '') + '</div>';
     }).join('');
@@ -228,6 +232,10 @@
     if (!document.querySelector('.pf-bottom-nav')) fab.style.bottom = 'calc(20px + env(safe-area-inset-bottom))';
     await atualizarContadores();
 
+    // Voltar pra página (botão voltar usa o cache do navegador) ou reabrir o
+    // app: o número pode ter mudado enquanto a página estava parada.
+    window.addEventListener('pageshow', function (e) { if (e.persisted) atualizarContadores(); });
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') atualizarContadores(); });
     let t = null;
     const filtro = LADO === 'trainer' ? 'trainer_id=eq.' + uid : 'cliente_id=eq.' + alunoInfo.clienteId;
     supabaseClient.channel('chat-dock-' + uid)

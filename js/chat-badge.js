@@ -35,6 +35,8 @@
     if (!session) return;
     const uid = session.user.id;
     await contar(uid);
+    window.addEventListener('pageshow', function (e) { if (e.persisted) contar(uid); });
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') contar(uid); });
     let t = null;
     supabaseClient.channel('chat-badge-' + uid)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'mensagens', filter: 'trainer_id=eq.' + uid }, function () {

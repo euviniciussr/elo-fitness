@@ -18,7 +18,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/supabase-client.js"></script>
 <script src="js/auth-guard.js"></script>
-<script src="js/chat.js?v=3"></script>
+<script src="js/chat.js?v=4"></script>
 <style>
 :root{--bg:#0a0d13;--painel:#10151f;--lateral:#0d1119;--borda:#171d29;--texto:#e5e9f0;--texto-2:#9aa4b2;--texto-3:#66707e;--input:#131a26;--hover:#131a26;--ativo:rgba(249,115,22,.12);}
 html[data-tema="claro"]{--bg:#ffffff;--painel:#ffffff;--lateral:#fafafa;--borda:#ececee;--texto:#0a0a0a;--texto-2:#71717a;--texto-3:#8a8a93;--input:#f4f4f5;--hover:#f4f4f5;--ativo:#fff1e6;}
@@ -90,6 +90,9 @@ let abertaId = null;
 let conversaAtual = null;
 const vazioHtml = document.getElementById('principal').innerHTML;
 const esc = ChatConversa.esc;
+function fotoDe(c) {
+  return c && c.foto_url ? supabaseClient.storage.from('fotos-perfil').getPublicUrl(c.foto_url).data.publicUrl : '';
+}
 
 function previa(c) {
   if (!c.ultima_em) return 'Toque para começar a conversa';
@@ -120,7 +123,7 @@ function renderLista() {
   const item = function (c) {
     const nl = c.nao_lidas > 0 && c.cliente_id !== abertaId;
     return '<a class="conversa' + (c.cliente_id === abertaId ? ' ativa' : '') + (nl ? ' nao-lida' : '') + '" href="mensagens.html?c=' + c.cliente_id + '" data-id="' + c.cliente_id + '">' +
-      ChatConversa.avatarHtml('', c.nome, 52) +
+      ChatConversa.avatarHtml(fotoDe(c), c.nome, 52) +
       '<div class="conversa-info"><div class="conversa-nome">' + esc(c.nome) + '</div>' +
       '<div class="conversa-prev"><span>' + esc(previa(c)) + '</span>' + (c.ultima_em ? '<span>· ' + esc(quando(c.ultima_em)) + '</span>' : '') + '</div></div>' +
       (nl ? '<div class="bolinha">' + (c.nao_lidas > 99 ? '99+' : c.nao_lidas) + '</div>' : '') +
@@ -164,7 +167,7 @@ function abrir(clienteId, empurrarHistorico) {
   renderLista();
   conversaAtual = ChatConversa.montar(principal, {
     lado: 'trainer', clienteId: clienteId, trainerId: meuId,
-    nome: c.nome, subtitulo: c.status === 'ativo' ? 'Aluno ativo' : 'Aluno',
+    nome: c.nome, subtitulo: c.status === 'ativo' ? 'Aluno ativo' : 'Aluno', fotoUrl: fotoDe(c),
     linkPerfil: 'aluno-detalhe.html?cliente_id=' + clienteId + '&cliente_nome=' + encodeURIComponent(c.nome || ''),
     nomeRemetente: meuNome,
     onVoltar: window.matchMedia('(max-width:760px)').matches ? function () { history.back(); } : null,
@@ -200,6 +203,8 @@ async function init() {
       abrir(inicial, true);
     } else abrir(inicial, false);
   }
+  window.addEventListener('pageshow', function (e) { if (e.persisted) carregarConversas(); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') carregarConversas(); });
   // Lista viva: qualquer mensagem nova ou lida em qualquer conversa.
   supabaseClient.channel('chat-lista-' + meuId)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'mensagens', filter: 'trainer_id=eq.' + meuId }, recarregarLogo)
