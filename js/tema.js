@@ -382,7 +382,19 @@ function temaInserirBotao() {
   window.addEventListener('resize', temaGarantirBotaoNoLugar);
 }
 
+// iPhone/iPad dão zoom sozinhos ao tocar num campo com letra < 16px (vários
+// campos do app usam 13–15px). Só no iOS os campos sobem pra 16px; o zoom
+// de pinça continua funcionando normalmente.
+function temaEvitarZoomIos() {
+  if (document.getElementById('ios-sem-zoom')) return;
+  const st = document.createElement('style');
+  st.id = 'ios-sem-zoom';
+  st.textContent = '@supports (-webkit-touch-callout:none){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select{font-size:16px !important;}}';
+  document.head.appendChild(st);
+}
+
 (function temaInit() {
+  temaEvitarZoomIos();
   temaAplicarNoDom(temaAtual());
   document.addEventListener('DOMContentLoaded', function () {
     temaInserirBotao();
