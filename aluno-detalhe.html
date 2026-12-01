@@ -1601,9 +1601,11 @@ function renderPlanoTab(container) {
     renovarBtn.addEventListener('click', () => abrirPlanoForm('renovar'));
     const alterarBtn = el('<button type="button" class="btn btn-outline">Trocar plano</button>');
     alterarBtn.addEventListener('click', () => abrirPlanoForm('alterar'));
+    const valorBtn = el('<button type="button" class="btn btn-outline">Alterar valor</button>');
+    valorBtn.addEventListener('click', () => abrirPlanoForm('valor'));
     const corrigirBtn = el('<button type="button" class="btn btn-secondary">Corrigir dados</button>');
     corrigirBtn.addEventListener('click', () => abrirPlanoForm('corrigir'));
-    acoes.appendChild(renovarBtn); acoes.appendChild(alterarBtn); acoes.appendChild(corrigirBtn);
+    acoes.appendChild(renovarBtn); acoes.appendChild(alterarBtn); acoes.appendChild(valorBtn); acoes.appendChild(corrigirBtn);
     if (sit !== 'cancelado') {
       const cancelarBtn = el('<button type="button" class="btn-ghost" style="color:#f87171;">Cancelar plano</button>');
       cancelarBtn.addEventListener('click', async () => {
@@ -1648,7 +1650,7 @@ function abrirPlanoForm(modo) {
 
 function renderPlanoForm(container) {
   const modo = planoFormModo;
-  const titulos = { definir: 'Selecionar plano', alterar: 'Trocar plano', renovar: 'Renovar plano', corrigir: 'Corrigir dados do plano' };
+  const titulos = { definir: 'Selecionar plano', alterar: 'Trocar plano', renovar: 'Renovar plano', corrigir: 'Corrigir dados do plano', valor: 'Alterar valor do plano' };
   const box = el('<div class="form-box"></div>');
   box.appendChild(el('<div style="font-size:15px;font-weight:800;margin-bottom:14px;">' + titulos[modo] + '</div>'));
 
@@ -1678,7 +1680,7 @@ function renderPlanoForm(container) {
   box.appendChild(el('<label>Plano contratado</label>')); box.appendChild(plano); box.appendChild(dl);
 
   const valor = el('<input type="text" inputmode="decimal" placeholder="Ex: R$ 300,00" autocomplete="off">');
-  const valorIni = modo === 'alterar' ? null : cliente.plano_valor;
+  const valorIni = cliente.plano_valor;
   valor.value = valorIni != null ? Number(valorIni).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
   const valorWrap = el('<div style="margin-top:14px;"></div>');
   valorWrap.appendChild(el('<label>Valor do plano (R$)</label>')); valorWrap.appendChild(valor);
@@ -1688,6 +1690,7 @@ function renderPlanoForm(container) {
     const v = planoValorPorNome[plano.value.trim()];
     if (v != null && !valor.value.trim()) valor.value = v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   });
+  if (modo === 'valor') setTimeout(() => { valor.focus(); valor.select(); }, 0);
   valor.addEventListener('blur', () => {
     const n = lerValorBr(valor.value);
     if (n != null && !isNaN(n)) valor.value = n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1709,7 +1712,7 @@ function renderPlanoForm(container) {
   });
   box.appendChild(atalhos);
 
-  let statusVal = modo === 'corrigir' ? (cliente.plano_status || 'ativo') : 'ativo';
+  let statusVal = (modo === 'corrigir' || modo === 'valor') ? (cliente.plano_status || 'ativo') : 'ativo';
   if (modo === 'corrigir') {
     box.appendChild(el('<label>Status</label>'));
     const st = el('<select><option value="ativo">Ativo</option><option value="cancelado">Cancelado</option></select>');
@@ -1734,7 +1737,7 @@ function renderPlanoForm(container) {
     if (venc.value && venc.value < inicio.value) { erro.textContent = 'O vencimento não pode ser antes do início.'; erro.style.display = ''; return; }
     const valorNum = lerValorBr(valor.value);
     if (valorNum != null && (isNaN(valorNum) || valorNum < 0)) { erro.textContent = 'Valor inválido. Use por exemplo 300,00.'; erro.style.display = ''; return; }
-    const tipo = { definir: 'contratacao', alterar: 'alteracao', renovar: 'renovacao', corrigir: null }[modo];
+    const tipo = { definir: 'contratacao', alterar: 'alteracao', renovar: 'renovacao', corrigir: null, valor: 'alteracao' }[modo];
     salvarBtn.disabled = true; salvarBtn.textContent = 'Salvando...';
     const msg = await salvarPlano({ plano: plano.value.trim(), inicio: inicio.value, vencimento: venc.value || null, status: statusVal, tipo, valor: valorNum });
     if (msg) { erro.textContent = msg; erro.style.display = ''; salvarBtn.disabled = false; salvarBtn.textContent = 'Salvar plano'; }
