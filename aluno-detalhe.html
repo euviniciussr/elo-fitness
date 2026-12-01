@@ -300,7 +300,7 @@ let planoHistorico = [];
 let planosSugestoes = [];
 let planoValorPorNome = {}; // último valor usado em cada nome de plano
 let planoFormOpen = false;
-let planoFormModo = ''; // 'definir' | 'alterar' | 'renovar' | 'corrigir'
+let planoFormModo = ''; // 'definir' | 'renovar' | 'editar'
 let conviteLinkAberto = false;
 let conviteEmailStatus = '';
 let trainerNomeCompleto = '';
@@ -1604,13 +1604,12 @@ function renderPlanoTab(container) {
     const acoes = el('<div class="actions-row" style="flex-wrap:wrap;"></div>');
     const renovarBtn = el('<button type="button" class="btn btn-primary">Renovar plano</button>');
     renovarBtn.addEventListener('click', () => abrirPlanoForm('renovar'));
-    const alterarBtn = el('<button type="button" class="btn btn-outline">Trocar plano</button>');
-    alterarBtn.addEventListener('click', () => abrirPlanoForm('alterar'));
-    const valorBtn = el('<button type="button" class="btn btn-outline">Alterar valor</button>');
-    valorBtn.addEventListener('click', () => abrirPlanoForm('valor'));
-    const corrigirBtn = el('<button type="button" class="btn btn-secondary">Corrigir dados</button>');
-    corrigirBtn.addEventListener('click', () => abrirPlanoForm('corrigir'));
-    acoes.appendChild(renovarBtn); acoes.appendChild(alterarBtn); acoes.appendChild(valorBtn); acoes.appendChild(corrigirBtn);
+    // Um só botão de edição: o formulário vem com tudo preenchido (nome,
+    // valor, Mensal/Anual, datas) e o histórico classifica sozinho se foi
+    // troca de plano ou ajuste.
+    const editarBtn = el('<button type="button" class="btn btn-outline">Editar plano</button>');
+    editarBtn.addEventListener('click', () => abrirPlanoForm('editar'));
+    acoes.appendChild(renovarBtn); acoes.appendChild(editarBtn);
     if (sit !== 'cancelado') {
       const cancelarBtn = el('<button type="button" class="btn-ghost" style="color:#f87171;">Cancelar plano</button>');
       cancelarBtn.addEventListener('click', async () => {
@@ -1655,7 +1654,7 @@ function abrirPlanoForm(modo) {
 
 function renderPlanoForm(container) {
   const modo = planoFormModo;
-  const titulos = { definir: 'Selecionar plano', alterar: 'Trocar plano', renovar: 'Renovar plano', corrigir: 'Corrigir dados do plano', valor: 'Alterar valor do plano' };
+  const titulos = { definir: 'Selecionar plano', renovar: 'Renovar plano', editar: 'Editar plano' };
   const box = el('<div class="form-box"></div>');
   box.appendChild(el('<div style="font-size:15px;font-weight:800;margin-bottom:14px;">' + titulos[modo] + '</div>'));
 
@@ -1666,7 +1665,6 @@ function renderPlanoForm(container) {
   let inicioIni = cliente.plano_data_inicio || hoje;
   let vencIni = cliente.plano_data_expiracao || '';
   if (modo === 'definir') { planoIni = cliente.plano || ''; inicioIni = hoje; vencIni = ''; }
-  if (modo === 'alterar') { planoIni = ''; inicioIni = hoje; vencIni = ''; }
   if (modo === 'renovar') {
     const venc = cliente.plano_data_expiracao;
     inicioIni = venc && venc >= hoje ? somarDiasStr(venc, 1) : hoje;
@@ -1708,7 +1706,6 @@ function renderPlanoForm(container) {
     const v = planoValorPorNome[plano.value.trim()];
     if (v != null && !valor.value.trim()) valor.value = v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   });
-  if (modo === 'valor') setTimeout(() => { valor.focus(); valor.select(); }, 0);
   valor.addEventListener('blur', () => {
     const n = lerValorBr(valor.value);
     if (n != null && !isNaN(n)) valor.value = n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1734,11 +1731,12 @@ function renderPlanoForm(container) {
     if (!b) return;
     periodicidade = b.dataset.p;
     pintarPeriodo();
-    if (inicio.value && modo !== 'valor') venc.value = somarDiasStr(inicio.value, periodicidade === 'anual' ? 365 : 30);
+    if (inicio.value) venc.value = somarDiasStr(inicio.value, periodicidade === 'anual' ? 365 : 30);
   });
 
-  let statusVal = (modo === 'corrigir' || modo === 'valor') ? (cliente.plano_status || 'ativo') : 'ativo';
-  if (modo === 'corrigir') {
+  let statusVal = modo === 'editar' ? (cliente.plano_status || 'ativo') : 'ativo';
+  // Status só aparece pra reativar um plano cancelado.
+  if (modo === 'editar' && cliente.plano_status === 'cancelado') {
     box.appendChild(el('<label>Status</label>'));
     const st = el('<select><option value="ativo">Ativo</option><option value="cancelado">Cancelado</option></select>');
     st.value = statusVal;
@@ -1762,7 +1760,7 @@ function renderPlanoForm(container) {
     if (venc.value && venc.value < inicio.value) { erro.textContent = 'O vencimento não pode ser antes do início.'; erro.style.display = ''; return; }
     const valorNum = lerValorBr(valor.value);
     if (valorNum != null && (isNaN(valorNum) || valorNum < 0)) { erro.textContent = 'Valor inválido. Use por exemplo 300,00.'; erro.style.display = ''; return; }
-    const tipo = { definir: 'contratacao', alterar: 'alteracao', renovar: 'renovacao', corrigir: null, valor: 'alteracao' }[modo];
+    const tipo = { definir: 'contratacao', renovar: 'renovacao', editar: null }[modo];
     salvarBtn.disabled = true; salvarBtn.textContent = 'Salvando...';
     const msg = await salvarPlano({ plano: plano.value.trim(), inicio: inicio.value, vencimento: venc.value || null, status: statusVal, tipo, valor: valorNum, periodicidade });
     if (msg) { erro.textContent = msg; erro.style.display = ''; salvarBtn.disabled = false; salvarBtn.textContent = 'Salvar plano'; }
