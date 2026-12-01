@@ -224,6 +224,8 @@
     }
     document.body.appendChild(dock);
     document.body.appendChild(fab);
+    // Sem barra de baixo (páginas de edição), o botão vai pro canto.
+    if (!document.querySelector('.pf-bottom-nav')) fab.style.bottom = 'calc(20px + env(safe-area-inset-bottom))';
     await atualizarContadores();
 
     let t = null;
