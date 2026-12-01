@@ -71,6 +71,10 @@ const ChatConversa = (function () {
     lixo: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>',
     play: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>',
     pause: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
+    minimizar: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg>',
+    expandir: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>',
+    fecharP: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+    bolha: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.48 3 2 6.94 2 11.8c0 2.6 1.29 4.93 3.33 6.54L4.6 21.2a.6.6 0 0 0 .86.67l3.3-1.73c1.02.28 2.11.44 3.24.44 5.52 0 10-3.94 10-8.78S17.52 3 12 3zM7.5 13.3a1.4 1.4 0 1 1 0-2.8 1.4 1.4 0 0 1 0 2.8zm4.5 0a1.4 1.4 0 1 1 0-2.8 1.4 1.4 0 0 1 0 2.8zm4.5 0a1.4 1.4 0 1 1 0-2.8 1.4 1.4 0 0 1 0 2.8z"/></svg>',
     fechar: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   };
 
@@ -136,6 +140,20 @@ html[data-tema="claro"] .chat-av{background:#fff1e6;}
 @keyframes chatPulse{50%{opacity:.3}}
 .chat-erro{position:absolute;left:50%;bottom:78px;transform:translateX(-50%);background:#dc2626;color:#fff;font-size:13px;padding:8px 14px;border-radius:10px;z-index:5;max-width:90%;}
 .chat-enviando{align-self:flex-end;font-size:11.5px;color:var(--ch-texto3);margin:2px 4px 6px;}
+.chat-acao{width:30px;height:30px;border-radius:50%;border:none;background:none;color:var(--ch-laranja);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;}
+.chat-acao:hover{background:var(--ch-hover);}
+.chat-compacto .chat-topo{padding:8px 8px 8px 12px;gap:8px;}
+.chat-compacto .chat-topo-nome{font-size:14px;}
+.chat-compacto .chat-topo-sub{font-size:11px;}
+.chat-compacto .chat-msgs{padding:10px 8px 6px;}
+.chat-compacto .chat-bolha{max-width:78%;font-size:14px;padding:8px 12px;}
+.chat-compacto .chat-bolha.midia img{max-width:190px;max-height:240px;}
+.chat-compacto .chat-audio{min-width:150px;}
+.chat-compacto .chat-rodape{padding:8px;gap:2px;}
+.chat-compacto .chat-ico{width:34px;height:34px;}
+.chat-compacto .chat-campo{font-size:14px;padding:8px 12px;}
+.chat-compacto .chat-gravando{padding:8px 12px;font-size:13px;}
+.chat-compacto .chat-erro{bottom:60px;}
 .chat-viewer{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:100001;display:flex;align-items:center;justify-content:center;}
 .chat-viewer img{max-width:96vw;max-height:90vh;object-fit:contain;}
 .chat-viewer button{position:absolute;top:14px;right:14px;background:rgba(255,255,255,.12);border:none;color:#fff;width:42px;height:42px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;}
@@ -209,18 +227,25 @@ html[data-tema="claro"] .chat-av{background:#fff1e6;}
     let gravacao = null;
 
     raiz.innerHTML = '';
-    const conv = el('<div class="chat-conv"></div>');
+    const conv = el('<div class="chat-conv' + (opts.compacto ? ' chat-compacto' : '') + '"></div>');
     const topo = el('<div class="chat-topo"></div>');
     if (opts.onVoltar) {
       const v = el('<button class="chat-voltar" type="button" aria-label="Voltar">' + ICONES.voltar + '</button>');
       v.addEventListener('click', opts.onVoltar);
       topo.appendChild(v);
     }
-    topo.appendChild(el(avatarHtml(opts.fotoUrl, opts.nome, 40)));
+    topo.appendChild(el(avatarHtml(opts.fotoUrl, opts.nome, opts.compacto ? 32 : 40)));
     const nomeTag = opts.linkPerfil ? 'a href="' + esc(opts.linkPerfil) + '"' : 'div';
     const info = el('<div style="min-width:0;flex:1;"><' + nomeTag + ' class="chat-topo-nome">' + esc(opts.nome || '') + '</' + nomeTag.split(' ')[0] + '><div class="chat-topo-sub">' + esc(opts.subtitulo || '') + '</div></div>');
     topo.appendChild(info);
     const subEl = info.querySelector('.chat-topo-sub');
+    // Botões extras no topo (janelinha do dock: minimizar, expandir, fechar).
+    (opts.acoes || []).forEach(function (a) {
+      const b = el('<button class="chat-acao" type="button" title="' + esc(a.titulo) + '" aria-label="' + esc(a.titulo) + '">' + a.icone + '</button>');
+      b.addEventListener('click', function (e) { e.stopPropagation(); a.onClick(); });
+      topo.appendChild(b);
+    });
+    if (opts.onTopoClick) { topo.style.cursor = 'pointer'; topo.addEventListener('click', opts.onTopoClick); }
 
     const lista = el('<div class="chat-msgs"></div>');
     const rodape = el('<div class="chat-rodape"></div>');
@@ -247,9 +272,18 @@ html[data-tema="claro"] .chat-av{background:#fff1e6;}
     // a conversa (mensagem nova, foto que termina de carregar) mantém o fim
     // à vista.
     let coladoNoFim = true;
+    let rolagemDoCodigo = -1;
     function pertoDoFim() { return coladoNoFim; }
-    function rolarProFim() { lista.scrollTop = lista.scrollHeight; coladoNoFim = true; }
+    function rolarProFim() {
+      lista.scrollTop = lista.scrollHeight;
+      rolagemDoCodigo = lista.scrollTop;
+      coladoNoFim = true;
+    }
     lista.addEventListener('scroll', function () {
+      // O evento chega depois; se a posição é a que o próprio código pôs
+      // (mesmo que uma foto tenha crescido a conversa nesse meio tempo),
+      // não é a pessoa rolando pra cima.
+      if (Math.abs(lista.scrollTop - rolagemDoCodigo) < 2) return;
       coladoNoFim = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 120;
     });
 
