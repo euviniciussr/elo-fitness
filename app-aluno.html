@@ -1581,7 +1581,9 @@ class Component extends DCLogic {
       fotosEvolucao: await this.resolveFotoUrls(fotos), dietaAtual: (dietas && dietas[0]) || null,
       treinosPlano: treinos || [], agendamentos: agendamentos || [],
       pesoHistorico: pesos || [], execucoes: execucoes || [],
-      pesoInput: pesoHoje ? String(pesoHoje.peso) : '', pesoSalvo: !!pesoHoje,
+      // O campo do peso aparece antes deste carregamento terminar; se o aluno
+      // já começou a digitar, não sobrescreve (gravava 7 quando ele digitava 77).
+      ...(this._pesoEditado ? {} : { pesoInput: pesoHoje ? String(pesoHoje.peso) : '', pesoSalvo: !!pesoHoje }),
       avaliacoesFisicas: avaliacoesFisicas || [],
       medidasCorporais: medidas || [], comparacoesFotos: comparacoes || [],
       mensagens: mensagens || []
@@ -1668,12 +1670,24 @@ class Component extends DCLogic {
   }
 
   onPesoInputChange(e) {
-    this.setState({ pesoInput: e.target.value });
+    this._pesoEditado = true;
+    this.setState({ pesoInput: e.target.value, pesoSalvo: false });
   }
 
   async onSalvarPeso() {
-    const valor = parseFloat((this.state.pesoInput || '').replace(',', '.'));
-    if (!valor || valor <= 0) return;
+    const texto = (this.state.pesoInput || '').trim().replace(',', '.');
+    const valor = Number(texto);
+    if (!texto || !isFinite(valor) || valor <= 0) { alert('Digite o peso em kg, por exemplo 77 ou 77,5.'); return; }
+    if (valor > 400) { alert('Peso inválido: ' + texto + ' kg.'); return; }
+    // Trava contra peso digitado pela metade: muito baixo ou muito diferente
+    // do último registro pede confirmação antes de salvar.
+    const ultimo = (this.state.pesoHistorico || []).find(p => p.data !== dataLocalStr());
+    const ultimoPeso = ultimo ? Number(ultimo.peso) : null;
+    const suspeito = valor < 30 || (ultimoPeso && (valor < ultimoPeso * 0.75 || valor > ultimoPeso * 1.25));
+    if (suspeito) {
+      const msg = 'Você digitou ' + String(valor).replace('.', ',') + ' kg' + (ultimoPeso ? ' (último registro: ' + String(ultimoPeso).replace('.', ',') + ' kg)' : '') + '. Está certo?';
+      if (!window.confirm(msg)) return;
+    }
     const hojeStr = dataLocalStr();
     const { error } = await supabaseClient.from('registros_peso')
       .upsert({ cliente_id: this.state.clienteId, trainer_id: this.state.trainerId, peso: valor, data: hojeStr }, { onConflict: 'cliente_id,data' });
