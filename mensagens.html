@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<script>try{if(localStorage.getItem("elofitness_tema")==="claro"){var h=document.documentElement;h.setAttribute("data-tema","claro");var st=document.createElement("style");st.id="tema-pre";st.textContent="html,body{background:#fff!important}body{visibility:hidden!important}";document.head.appendChild(st);setTimeout(function(){var e=document.getElementById("tema-pre");if(e)e.remove()},4000)}}catch(e){}</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/x-icon" href="assets/brand/favicon.ico">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/brand/favicon-192.png">
+<link rel="apple-touch-icon" href="assets/brand/favicon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0a0d13">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Elo">
+<title>Mensagens — Elo Fitness</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase-client.js"></script>
+<script src="js/auth-guard.js"></script>
+<script src="js/chat.js?v=1"></script>
+<style>
+:root{--bg:#0a0d13;--painel:#10151f;--lateral:#0d1119;--borda:#171d29;--texto:#e5e9f0;--texto-2:#9aa4b2;--texto-3:#66707e;--input:#131a26;--hover:#131a26;--ativo:rgba(249,115,22,.12);}
+html[data-tema="claro"]{--bg:#ffffff;--painel:#ffffff;--lateral:#fafafa;--borda:#ececee;--texto:#0a0a0a;--texto-2:#71717a;--texto-3:#8a8a93;--input:#f4f4f5;--hover:#f4f4f5;--ativo:#fff1e6;}
+*{box-sizing:border-box;}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--texto);font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;}
+.app{display:flex;height:100vh;height:100dvh;overflow:hidden;}
+.lista{width:360px;flex-shrink:0;border-right:1px solid var(--borda);background:var(--lateral);display:flex;flex-direction:column;min-height:0;}
+.lista-topo{padding:16px 16px 10px;}
+.lista-linha1{display:flex;align-items:center;gap:10px;margin-bottom:12px;}
+.lista-linha1 a.painel{display:flex;align-items:center;gap:6px;color:var(--texto-2);text-decoration:none;font-size:13px;font-weight:600;}
+.lista-linha1 a.painel:hover{color:var(--texto);}
+.lista-titulo{font-size:24px;font-weight:800;margin:0 0 12px;letter-spacing:-.01em;}
+.busca{width:100%;background:var(--input);border:1px solid transparent;border-radius:20px;padding:9px 14px 9px 36px;color:var(--texto);font-family:inherit;font-size:14px;outline:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2388909c' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:12px center;}
+.busca:focus{border-color:var(--borda);}
+.conversas{flex:1;overflow-y:auto;padding:4px 8px 12px;}
+.conversa{display:flex;align-items:center;gap:12px;padding:10px;border-radius:12px;cursor:pointer;text-decoration:none;color:inherit;}
+.conversa:hover{background:var(--hover);}
+.conversa.ativa{background:var(--ativo);}
+.conversa-info{flex:1;min-width:0;}
+.conversa-nome{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.conversa-prev{font-size:13px;color:var(--texto-3);display:flex;gap:4px;min-width:0;}
+.conversa-prev span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+.conversa-prev span+span{flex-shrink:0;white-space:nowrap;}
+.conversa.nao-lida .conversa-nome{font-weight:800;}
+.conversa.nao-lida .conversa-prev{color:var(--texto);font-weight:600;}
+.bolinha{min-width:20px;height:20px;border-radius:10px;background:#f97316;color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 6px;flex-shrink:0;}
+.secao{font-size:11px;font-weight:800;letter-spacing:.1em;color:var(--texto-3);padding:14px 10px 6px;}
+.lista-vazia{color:var(--texto-3);font-size:13px;text-align:center;padding:30px 16px;}
+.principal{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--painel);}
+.principal-vazio{margin:auto;text-align:center;color:var(--texto-3);font-size:14px;padding:20px;}
+.principal-vazio b{display:block;color:var(--texto);font-size:18px;margin:14px 0 6px;}
+.principal-vazio .circulo{width:84px;height:84px;border-radius:50%;border:2px solid var(--texto);display:flex;align-items:center;justify-content:center;margin:0 auto;color:var(--texto);}
+@media (max-width:760px){
+  .lista{width:100%;border-right:none;}
+  .principal{display:none;}
+  body.chat-aberto .lista{display:none;}
+  body.chat-aberto .principal{display:flex;}
+  body.chat-aberto #tema-toggle-btn{display:none !important;}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="lista">
+    <div class="lista-topo">
+      <div class="lista-linha1">
+        <a class="painel" href="dashboard.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>Painel</a>
+        <div id="tema-toggle-anchor" style="margin-left:auto;"></div>
+      </div>
+      <h1 class="lista-titulo">Mensagens</h1>
+      <input class="busca" id="busca" type="search" placeholder="Buscar aluno" autocomplete="off">
+    </div>
+    <div class="conversas" id="conversas"><div class="lista-vazia">Carregando…</div></div>
+  </aside>
+  <main class="principal" id="principal">
+    <div class="principal-vazio">
+      <div class="circulo"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></div>
+      <b>Suas mensagens</b>
+      Escolha um aluno na lista para conversar.
+    </div>
+  </main>
+</div>
+
+<script>
+let meuId = null;
+let meuNome = '';
+let conversas = [];
+let abertaId = null;
+let conversaAtual = null;
+const vazioHtml = document.getElementById('principal').innerHTML;
+const esc = ChatConversa.esc;
+
+function previa(c) {
+  if (!c.ultima_em) return 'Toque para começar a conversa';
+  const quem = c.ultima_remetente === 'trainer' ? 'Você: ' : '';
+  if (c.ultima_tipo === 'imagem') return quem + '📷 Foto';
+  if (c.ultima_tipo === 'audio') return quem + '🎤 Áudio';
+  return quem + (c.ultima_texto || '');
+}
+function quando(iso) {
+  if (!iso) return '';
+  const hoje = ChatConversa.chaveDia(new Date().toISOString()) === ChatConversa.chaveDia(iso);
+  return hoje ? ChatConversa.hora(iso) : ChatConversa.rotuloDia(iso);
+}
+
+function renderLista() {
+  const alvo = document.getElementById('conversas');
+  const termo = document.getElementById('busca').value.trim().toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const filtradas = conversas.filter(function (c) {
+    return !termo || String(c.nome || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(termo);
+  });
+  const comMsg = filtradas.filter(function (c) { return c.ultima_em; });
+  const semMsg = filtradas.filter(function (c) { return !c.ultima_em; });
+  if (!filtradas.length) {
+    alvo.innerHTML = '<div class="lista-vazia">' + (conversas.length ? 'Nenhum aluno encontrado.' : 'Você ainda não tem alunos.') + '</div>';
+    return;
+  }
+  const item = function (c) {
+    const nl = c.nao_lidas > 0 && c.cliente_id !== abertaId;
+    return '<a class="conversa' + (c.cliente_id === abertaId ? ' ativa' : '') + (nl ? ' nao-lida' : '') + '" href="mensagens.html?c=' + c.cliente_id + '" data-id="' + c.cliente_id + '">' +
+      ChatConversa.avatarHtml('', c.nome, 52) +
+      '<div class="conversa-info"><div class="conversa-nome">' + esc(c.nome) + '</div>' +
+      '<div class="conversa-prev"><span>' + esc(previa(c)) + '</span>' + (c.ultima_em ? '<span>· ' + esc(quando(c.ultima_em)) + '</span>' : '') + '</div></div>' +
+      (nl ? '<div class="bolinha">' + (c.nao_lidas > 99 ? '99+' : c.nao_lidas) + '</div>' : '') +
+      '</a>';
+  };
+  let html = comMsg.map(item).join('');
+  if (semMsg.length) html += (comMsg.length ? '<div class="secao">OUTROS ALUNOS</div>' : '') + semMsg.map(item).join('');
+  alvo.innerHTML = html;
+}
+
+async function carregarConversas() {
+  const { data, error } = await supabaseClient.rpc('chat_conversas');
+  if (error) {
+    document.getElementById('conversas').innerHTML = '<div class="lista-vazia">Não foi possível carregar as conversas.</div>';
+    return;
+  }
+  conversas = data || [];
+  renderLista();
+}
+let recarregarTimer = null;
+function recarregarLogo() {
+  clearTimeout(recarregarTimer);
+  recarregarTimer = setTimeout(carregarConversas, 300);
+}
+
+function abrir(clienteId, empurrarHistorico) {
+  if (conversaAtual) { conversaAtual.destruir(); conversaAtual = null; }
+  abertaId = clienteId;
+  const principal = document.getElementById('principal');
+  if (!clienteId) {
+    principal.innerHTML = vazioHtml;
+    document.body.classList.remove('chat-aberto');
+    renderLista();
+    return;
+  }
+  const c = conversas.find(function (x) { return x.cliente_id === clienteId; });
+  if (!c) { abrir(null); return; }
+  if (empurrarHistorico) history.pushState({ c: clienteId }, '', 'mensagens.html?c=' + clienteId);
+  document.body.classList.add('chat-aberto');
+  c.nao_lidas = 0;
+  renderLista();
+  conversaAtual = ChatConversa.montar(principal, {
+    lado: 'trainer', clienteId: clienteId, trainerId: meuId,
+    nome: c.nome, subtitulo: c.status === 'ativo' ? 'Aluno ativo' : 'Aluno',
+    linkPerfil: 'aluno-detalhe.html?cliente_id=' + clienteId + '&cliente_nome=' + encodeURIComponent(c.nome || ''),
+    nomeRemetente: meuNome,
+    onVoltar: window.matchMedia('(max-width:760px)').matches ? function () { history.back(); } : null,
+    onAtividade: recarregarLogo,
+  });
+}
+
+document.getElementById('conversas').addEventListener('click', function (e) {
+  const a = e.target.closest('a.conversa');
+  if (!a) return;
+  e.preventDefault();
+  if (a.dataset.id !== abertaId) abrir(a.dataset.id, true);
+});
+document.getElementById('busca').addEventListener('input', renderLista);
+window.addEventListener('popstate', function () {
+  const c = new URLSearchParams(location.search).get('c');
+  abrir(c || null, false);
+});
+
+async function init() {
+  ChatConversa.injetarCss();
+  const { data: { session } } = await supabaseClient.auth.getSession();
+  if (!session) return;
+  meuId = session.user.id;
+  const { data: t } = await supabaseClient.from('trainers').select('nome').eq('id', meuId).maybeSingle();
+  meuNome = (t && t.nome) || '';
+  await carregarConversas();
+  const inicial = new URLSearchParams(location.search).get('c');
+  if (inicial) {
+    // No celular, "voltar" a partir de um link direto deve cair na lista.
+    if (window.matchMedia('(max-width:760px)').matches) {
+      history.replaceState({}, '', 'mensagens.html');
+      abrir(inicial, true);
+    } else abrir(inicial, false);
+  }
+  // Lista viva: qualquer mensagem nova ou lida em qualquer conversa.
+  supabaseClient.channel('chat-lista-' + meuId)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'mensagens', filter: 'trainer_id=eq.' + meuId }, recarregarLogo)
+    .subscribe();
+}
+init();
+</script>
+<script>window.TEMA_CONTA = 'trainer';</script>
+<script src="js/tema.js?v=10"></script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 // está nessa lista é área exclusiva do personal.
 // Sem extensão: em produção as URLs são servidas sem `.html` (cleanUrls no
 // vercel.json); `paginaAtual()` normaliza os dois formatos.
-const PAGINAS_ALUNO = ['app-aluno', 'anamnese'];
+const PAGINAS_ALUNO = ['app-aluno', 'anamnese', 'conversa'];
 
 function paginaAtual() {
   return location.pathname.split('/').pop().replace(/\.html$/, '');

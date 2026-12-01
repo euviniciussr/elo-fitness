@@ -218,10 +218,17 @@ function temaInjetarScrollbarClara() {
 // Tudo síncrono, sem pintura no meio: nada pisca na tela.
 function temaRepintarScrollbars() {
   const html = document.documentElement;
+  // A troca de overflow zera a rolagem de quem já estava rolado (ex.: a
+  // conversa do chat, que abre no fim). Guarda e restaura as posições.
+  const rolados = [];
+  document.querySelectorAll('*').forEach(function (el) {
+    if (el.scrollTop || el.scrollLeft) rolados.push([el, el.scrollTop, el.scrollLeft]);
+  });
   html.classList.add('tema-sb-refresh');
   void document.body.offsetHeight;
   html.classList.remove('tema-sb-refresh');
   void document.body.offsetHeight;
+  rolados.forEach(function (r) { r[0].scrollTop = r[1]; r[0].scrollLeft = r[2]; });
 }
 
 function temaAplicarNoDom(tema) {

@@ -1987,7 +1987,8 @@ class Component extends DCLogic {
 
   renderVals() {
     const t = this.state.tab;
-    const go = (k) => () => this.setState({ tab: k });
+    // Mensagens abre o chat em tela cheia (conversa.html), igual pro PC e celular.
+    const go = (k) => () => { if (k === 'mensagens') { window.location.href = 'conversa.html'; return; } this.setState({ tab: k }); };
     const navItem = (k, icon, label, badge) => ({
       icon, label, badge, onClick: go(k),
       bg: t === k ? 'rgba(249,115,22,.12)' : 'transparent',
@@ -2414,7 +2415,7 @@ class Component extends DCLogic {
       bnDieta: { activeClass: t === 'dieta' ? ' pf-active' : '', onClick: go('dieta') },
       bnEvolucao: { activeClass: t === 'evolucao' ? ' pf-active' : '', onClick: go('evolucao') },
       bnAgenda: { onClick: () => this.setState({ tab: 'agenda', maisAbertoMobile: false }) },
-      bnMensagens: { onClick: () => this.setState({ tab: 'mensagens', maisAbertoMobile: false }) },
+      bnMensagens: { onClick: () => { window.location.href = 'conversa.html'; } },
       bnAvaliacaoFisica: { onClick: () => this.setState({ tab: 'avaliacao_fisica', maisAbertoMobile: false }) },
       maisAbertoMobile: this.state.maisAbertoMobile,
       toggleMaisMobile: () => this.setState(s => ({ maisAbertoMobile: !s.maisAbertoMobile })),
@@ -2667,6 +2668,6 @@ class Component extends DCLogic {
 
 
 <script>window.TEMA_CONTA = 'cliente';</script>
-<script src="js/tema.js?v=9"></script>
+<script src="js/tema.js?v=10"></script>
 <script src="/js/instalar-app.js?v=6"></script>
 </body></html>

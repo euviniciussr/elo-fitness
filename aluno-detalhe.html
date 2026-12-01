@@ -290,7 +290,6 @@ let comparacaoSelecaoAntes = [];
 let comparacaoSelecaoDepois = [];
 let feedbacksList = [];
 let mensagensList = [];
-let mensagemEnviando = false;
 let convite = null;
 let planoHistorico = [];
 let planosSugestoes = [];
@@ -1458,6 +1457,16 @@ function abrirModalExcluirAluno() {
   excluirBtn.addEventListener('click', async () => {
     excluirBtn.disabled = true;
     excluirBtn.textContent = 'Excluindo…';
+    // Fotos/áudios do chat (bucket chat-midia/<cliente_id>/) — antes de apagar
+    // o aluno, porque a permissão de apagar depende do vínculo em clientes.
+    try {
+      for (let i = 0; i < 20; i++) {
+        const { data: arqs } = await supabaseClient.storage.from('chat-midia').list(cliente.id, { limit: 1000 });
+        if (!arqs || !arqs.length) break;
+        await supabaseClient.storage.from('chat-midia').remove(arqs.map(a => cliente.id + '/' + a.name));
+        if (arqs.length < 1000) break;
+      }
+    } catch (e) {}
     const { error } = await supabaseClient.from('clientes').delete().eq('id', cliente.id);
     if (error) {
       erro.textContent = error.message;
@@ -2971,64 +2980,31 @@ function renderAgendamentoForm(container) {
 
 // ---------- MENSAGENS ----------
 
-async function renderMensagensTab(container) {
-  const naoLidas = mensagensList.filter(m => m.remetente === 'aluno' && !m.lida);
-  if (naoLidas.length) {
-    supabaseClient.from('mensagens').update({ lida: true }).in('id', naoLidas.map(m => m.id)).then(() => {});
-    naoLidas.forEach(m => { m.lida = true; });
+// O chat completo (tempo real, fotos, áudio) fica em mensagens.html.
+// Aqui só um resumo com atalho pra conversa deste aluno.
+function renderMensagensTab(container) {
+  const naoLidas = mensagensList.filter(m => m.remetente === 'aluno' && !m.lida).length;
+  const ultima = mensagensList[mensagensList.length - 1];
+  let resumo = 'Nenhuma mensagem ainda.';
+  if (ultima) {
+    const quem = ultima.remetente === 'trainer' ? 'Você: ' : '';
+    const conteudo = ultima.tipo === 'imagem' ? '📷 Foto' : ultima.tipo === 'audio' ? '🎤 Áudio' : (ultima.texto || '');
+    resumo = quem + conteudo;
   }
-
-  const box = el('<div style="background:var(--bg-3);border:1px solid var(--borda-forte);border-radius:16px;display:flex;flex-direction:column;min-height:440px;"></div>');
-  const lista = el('<div style="flex:1;padding:18px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;max-height:520px;"></div>');
-  if (!mensagensList.length) {
-    lista.appendChild(el('<div class="empty" style="margin:auto;">Nenhuma mensagem ainda.</div>'));
-  }
-  mensagensList.forEach(m => {
-    const souEu = m.remetente === 'trainer';
-    const hora = new Date(m.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    lista.appendChild(el(
-      '<div style="max-width:76%;align-self:' + (souEu ? 'flex-end' : 'flex-start') + ';background:' + (souEu ? '#f97316' : 'var(--bg-hover)') + ';border:1px solid ' + (souEu ? '#f97316' : 'var(--bg-ativo)') + ';border-radius:12px;padding:11px 15px;">' +
-      '<div style="font-size:13px;color:' + (souEu ? '#ffffff' : 'var(--texto)') + ';line-height:1.5;">' + esc(m.texto) + '</div>' +
-      '<div style="font-size:10.5px;color:' + (souEu ? 'rgba(255,255,255,.8)' : 'var(--texto-3)') + ';margin-top:5px;text-align:right;">' + hora + '</div>' +
-      '</div>'
-    ));
-  });
-  box.appendChild(lista);
-
-  const rodape = el('<div style="display:flex;gap:10px;padding:14px 18px;border-top:1px solid var(--borda-forte);"></div>');
-  const input = el('<input placeholder="Mensagem pro aluno…" style="flex:1;background:var(--bg-2);border:1px solid var(--bg-ativo);border-radius:10px;padding:11px 15px;color:var(--texto);font-family:inherit;font-size:13px;outline:none;min-width:0;">');
-  const btn = el('<button class="btn btn-primary">' + (mensagemEnviando ? 'Enviando…' : 'Enviar') + '</button>');
-  btn.disabled = mensagemEnviando;
-  async function enviar() {
-    const texto = input.value.trim();
-    if (!texto || mensagemEnviando) return;
-    mensagemEnviando = true;
-    render();
-    const { data: nova, error } = await supabaseClient.from('mensagens').insert({
-      trainer_id: userId, cliente_id: clienteIdParam, remetente: 'trainer', texto
-    }).select().single();
-    mensagemEnviando = false;
-    if (error) { alert('Não foi possível enviar: ' + error.message); render(); return; }
-    await supabaseClient.from('notificacoes').insert({
-      trainer_id: userId, cliente_id: clienteIdParam, destino: 'aluno',
-      titulo: 'Seu personal enviou uma mensagem'
-    });
-    mensagensList.push(nova);
-    render();
-  }
-  btn.addEventListener('click', enviar);
-  input.addEventListener('keydown', e => { if (e.key === 'Enter') enviar(); });
-  rodape.appendChild(input);
-  rodape.appendChild(btn);
-  box.appendChild(rodape);
-
-  container.appendChild(box);
-  lista.scrollTop = lista.scrollHeight;
+  const url = 'mensagens.html?c=' + encodeURIComponent(clienteIdParam);
+  container.appendChild(el(
+    '<div style="background:var(--bg-3);border:1px solid var(--borda-forte);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:14px;align-items:flex-start;">' +
+      '<div style="font-size:15px;font-weight:700;">Conversa com ' + esc((cliente && cliente.nome) || clienteNomeParam || 'o aluno') + '</div>' +
+      '<div style="font-size:13.5px;color:var(--texto-2);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(resumo) + '</div>' +
+      (naoLidas ? '<div style="font-size:12.5px;font-weight:700;color:#f97316;">' + naoLidas + ' mensage' + (naoLidas > 1 ? 'ns' : 'm') + ' não lida' + (naoLidas > 1 ? 's' : '') + '</div>' : '') +
+      '<a class="btn btn-primary" href="' + url + '" style="text-decoration:none;">Abrir conversa</a>' +
+    '</div>'
+  ));
 }
 
 init();
 </script>
 <script>window.TEMA_CONTA = 'trainer';</script>
-<script src="js/tema.js?v=9"></script>
+<script src="js/tema.js?v=10"></script>
 </body>
 </html>
