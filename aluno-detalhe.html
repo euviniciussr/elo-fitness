@@ -137,6 +137,8 @@ textarea{resize:vertical;min-height:52px;}
 
 .warn-box{background:rgba(249,115,22,.08);border:1px solid rgba(249,115,22,.3);border-radius:12px;padding:14px 16px;font-size:12.5px;color:var(--texto);margin-bottom:14px;}
 .sexo-row{display:flex;gap:8px;}
+.atalho-chip{background:var(--bg-2);border:1px solid var(--bg-ativo);color:var(--texto-2);font-size:12.5px;font-weight:700;padding:7px 12px;border-radius:999px;cursor:pointer;user-select:none;}
+.atalho-chip:hover{border-color:#f97316;color:#f97316;}
 .sexo-row .chip{flex:1;text-align:center;background:var(--bg-2);border:1px solid var(--bg-ativo);color:var(--texto-2);font-size:13px;font-weight:700;padding:10px;border-radius:9px;cursor:pointer;}
 .sexo-row .chip.sel{background:rgba(249,115,22,.1);border-color:rgba(249,115,22,.4);color:#f97316;}
 </style>
@@ -293,6 +295,7 @@ let mensagensList = [];
 let convite = null;
 let planoHistorico = [];
 let planosSugestoes = [];
+let planoValorPorNome = {}; // último valor usado em cada nome de plano
 let planoFormOpen = false;
 let planoFormModo = ''; // 'definir' | 'alterar' | 'renovar' | 'corrigir'
 let conviteLinkAberto = false;
@@ -378,9 +381,10 @@ async function init() {
     supabaseClient.from('mensagens').select('*').eq('cliente_id', clienteIdParam).order('created_at', { ascending: true }),
     supabaseClient.from('trainers').select('nome, anamnese_modo').eq('id', userId).maybeSingle(),
     supabaseClient.from('cliente_planos_historico').select('*').eq('cliente_id', clienteIdParam).order('created_at', { ascending: false }),
-    supabaseClient.from('clientes').select('plano').eq('trainer_id', userId).not('plano', 'is', null)
+    supabaseClient.from('clientes').select('plano, plano_valor, plano_data_inicio').eq('trainer_id', userId).not('plano', 'is', null).order('plano_data_inicio', { ascending: true })
   ]);
   planosSugestoes = Array.from(new Set((planosNomesRes.data || []).map(r => (r.plano || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  (planosNomesRes.data || []).forEach(r => { const n = (r.plano || '').trim(); if (n && r.plano_valor != null) planoValorPorNome[n] = Number(r.plano_valor); });
   planoHistorico = planoHistRes.data || [];
   trainerNomeCompleto = (trainerRes.data && trainerRes.data.nome) ? trainerRes.data.nome.trim() : '';
   exerciciosLib = await ExPers.lista(exsRes.data || [], userId);
@@ -1545,6 +1549,19 @@ function planoBadgeHtml() {
   return '<span class="badge" style="color:' + info.cor + ';background:' + info.bg + ';">' + esc(info.label.toUpperCase()) + '</span>';
 }
 
+function moedaBr(v) {
+  return v == null || v === '' ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+// "R$ 1.234,56" / "1234,5" / "1234.50" -> 1234.56 ; vazio -> null ; inválido -> NaN
+function lerValorBr(txt) {
+  let t = String(txt || '').replace(/R\$|\s/g, '');
+  if (!t) return null;
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, ''); // 1.500 = mil e quinhentos
+  const n = Number(t);
+  return isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+}
+
 function renderPlanoTab(container) {
   if (planoFormOpen) { renderPlanoForm(container); return; }
 
@@ -1575,6 +1592,7 @@ function renderPlanoTab(container) {
         '<div class="field-row" style="margin:14px 0 0;">' +
           '<div><div class="list-row-meta">Início</div><div style="font-size:14px;font-weight:700;margin-top:3px;">' + dataBr(cliente.plano_data_inicio) + '</div></div>' +
           '<div><div class="list-row-meta">Vencimento</div><div style="font-size:14px;font-weight:700;margin-top:3px;">' + (cliente.plano_data_expiracao ? dataBr(cliente.plano_data_expiracao) : 'Sem vencimento') + '</div></div>' +
+          '<div><div class="list-row-meta">Valor</div><div style="font-size:14px;font-weight:700;margin-top:3px;">' + (cliente.plano_valor != null ? esc(moedaBr(cliente.plano_valor)) : 'Não informado') + '</div></div>' +
         '</div>' +
       '</div>'
     ));
@@ -1590,7 +1608,7 @@ function renderPlanoTab(container) {
       const cancelarBtn = el('<button type="button" class="btn-ghost" style="color:#f87171;">Cancelar plano</button>');
       cancelarBtn.addEventListener('click', async () => {
         if (!window.confirm('Cancelar o plano de ' + (cliente.nome || 'aluno') + '? O acesso dele a treino e dieta será bloqueado.')) return;
-        await salvarPlano({ plano: cliente.plano, inicio: cliente.plano_data_inicio || hojeLocalStr(), vencimento: cliente.plano_data_expiracao, status: 'cancelado', tipo: 'cancelamento' });
+        await salvarPlano({ plano: cliente.plano, inicio: cliente.plano_data_inicio || hojeLocalStr(), vencimento: cliente.plano_data_expiracao, status: 'cancelado', tipo: 'cancelamento', valor: cliente.plano_valor });
       });
       acoes.appendChild(cancelarBtn);
     }
@@ -1614,6 +1632,7 @@ function renderPlanoTab(container) {
           '<div class="list-row-meta">' + new Date(h.created_at).toLocaleDateString('pt-BR') + '</div>' +
         '</div>' +
         '<div class="list-row-meta" style="margin-top:4px;">' + esc(dataBr(h.data_inicio) + ' a ' + (h.data_vencimento ? dataBr(h.data_vencimento) : 'sem vencimento')) +
+          (h.valor != null ? ' · ' + esc(moedaBr(h.valor)) : '') +
           ' · <span style="color:' + st.cor + ';font-weight:700;">' + esc(st.label) + '</span></div>' +
         antes +
       '</div>'
@@ -1658,6 +1677,22 @@ function renderPlanoForm(container) {
   planosSugestoes.forEach(n => { const o = document.createElement('option'); o.value = n; dl.appendChild(o); });
   box.appendChild(el('<label>Plano contratado</label>')); box.appendChild(plano); box.appendChild(dl);
 
+  const valor = el('<input type="text" inputmode="decimal" placeholder="Ex: R$ 300,00" autocomplete="off">');
+  const valorIni = modo === 'alterar' ? null : cliente.plano_valor;
+  valor.value = valorIni != null ? Number(valorIni).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+  const valorWrap = el('<div style="margin-top:14px;"></div>');
+  valorWrap.appendChild(el('<label>Valor do plano (R$)</label>')); valorWrap.appendChild(valor);
+  box.appendChild(valorWrap);
+  // Escolheu um plano que já usou com outro aluno: sugere o mesmo valor.
+  plano.addEventListener('input', () => {
+    const v = planoValorPorNome[plano.value.trim()];
+    if (v != null && !valor.value.trim()) valor.value = v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  });
+  valor.addEventListener('blur', () => {
+    const n = lerValorBr(valor.value);
+    if (n != null && !isNaN(n)) valor.value = n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  });
+
   const row = el('<div class="field-row" style="margin-top:14px;"></div>');
   const inicio = el('<input type="date">'); inicio.value = inicioIni;
   const venc = el('<input type="date">'); venc.value = vencIni;
@@ -1666,9 +1701,9 @@ function renderPlanoForm(container) {
   row.appendChild(colA); row.appendChild(colB);
   box.appendChild(row);
 
-  const atalhos = el('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;"></div>');
+  const atalhos = el('<div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px;align-items:center;"><span style="font-size:12px;color:var(--texto-3);font-weight:600;margin-right:2px;">Duração:</span></div>');
   [['1 mês', 30], ['3 meses', 90], ['6 meses', 180], ['1 ano', 365]].forEach(([l, d]) => {
-    const c = el('<div class="chip">' + l + '</div>');
+    const c = el('<div class="atalho-chip">' + l + '</div>');
     c.addEventListener('click', () => { if (inicio.value) venc.value = somarDiasStr(inicio.value, d); });
     atalhos.appendChild(c);
   });
@@ -1697,9 +1732,11 @@ function renderPlanoForm(container) {
     if (!plano.value.trim()) { erro.textContent = 'Informe o plano contratado.'; erro.style.display = ''; return; }
     if (!inicio.value) { erro.textContent = 'Informe a data de início.'; erro.style.display = ''; return; }
     if (venc.value && venc.value < inicio.value) { erro.textContent = 'O vencimento não pode ser antes do início.'; erro.style.display = ''; return; }
+    const valorNum = lerValorBr(valor.value);
+    if (valorNum != null && (isNaN(valorNum) || valorNum < 0)) { erro.textContent = 'Valor inválido. Use por exemplo 300,00.'; erro.style.display = ''; return; }
     const tipo = { definir: 'contratacao', alterar: 'alteracao', renovar: 'renovacao', corrigir: null }[modo];
     salvarBtn.disabled = true; salvarBtn.textContent = 'Salvando...';
-    const msg = await salvarPlano({ plano: plano.value.trim(), inicio: inicio.value, vencimento: venc.value || null, status: statusVal, tipo });
+    const msg = await salvarPlano({ plano: plano.value.trim(), inicio: inicio.value, vencimento: venc.value || null, status: statusVal, tipo, valor: valorNum });
     if (msg) { erro.textContent = msg; erro.style.display = ''; salvarBtn.disabled = false; salvarBtn.textContent = 'Salvar plano'; }
   });
   actions.appendChild(cancelBtn); actions.appendChild(salvarBtn);
@@ -1708,14 +1745,16 @@ function renderPlanoForm(container) {
 }
 
 // Retorna mensagem de erro (string) ou null em caso de sucesso.
-async function salvarPlano({ plano, inicio, vencimento, status, tipo }) {
+async function salvarPlano({ plano, inicio, vencimento, status, tipo, valor }) {
   const { data, error } = await supabaseClient.rpc('salvar_plano_aluno', {
     p_cliente_id: cliente.id, p_plano: plano, p_data_inicio: inicio,
-    p_data_vencimento: vencimento, p_status: status || 'ativo', p_tipo: tipo
+    p_data_vencimento: vencimento, p_status: status || 'ativo', p_tipo: tipo,
+    p_valor: valor == null ? null : valor
   });
   if (error) { const m = 'Não foi possível salvar o plano: ' + error.message; if (!planoFormOpen) alert(m); return m; }
   Object.assign(cliente, data);
   if (plano && !planosSugestoes.includes(plano)) planosSugestoes.push(plano);
+  if (plano && valor != null) planoValorPorNome[plano] = valor;
   const { data: hist } = await supabaseClient.from('cliente_planos_historico').select('*').eq('cliente_id', cliente.id).order('created_at', { ascending: false });
   planoHistorico = hist || [];
   planoFormOpen = false;
