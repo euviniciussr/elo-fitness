@@ -144,6 +144,40 @@ textarea{resize:vertical;min-height:52px;}
 .atalho-chip:hover{border-color:#f97316;color:#f97316;}
 .sexo-row .chip{flex:1;text-align:center;background:var(--bg-2);border:1px solid var(--bg-ativo);color:var(--texto-2);font-size:13px;font-weight:700;padding:10px;border-radius:9px;cursor:pointer;}
 .sexo-row .chip.sel{background:rgba(249,115,22,.1);border-color:rgba(249,115,22,.4);color:#f97316;}
+.anm-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:10px;margin-bottom:14px;}
+.anm-stat{background:var(--bg-2);border:1px solid var(--borda-forte);border-radius:12px;padding:12px 14px;min-width:0;}
+.anm-stat-l{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--texto-3);font-weight:700;}
+.anm-stat-v{font-size:16px;font-weight:800;color:var(--texto);margin-top:4px;overflow-wrap:anywhere;}
+.anm-stat-v small{font-size:11.5px;font-weight:600;color:var(--texto-3);margin-left:3px;}
+.anm-stat.destaque .anm-stat-v{color:#f97316;}
+.anm-saude{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:8px;}
+.anm-saude-item{background:var(--bg-2);border:1px solid var(--borda-forte);border-radius:12px;padding:12px 14px;}
+.anm-saude-item.tem{border-color:rgba(249,115,22,.45);background:rgba(249,115,22,.07);}
+.anm-saude-item .anm-stat-v{font-size:13.5px;font-weight:700;}
+.anm-saude-item:not(.tem) .anm-stat-v{color:var(--texto-3);font-weight:600;}
+.anm-meta{font-size:12px;color:var(--texto-3);margin:6px 0 4px;}
+.anm-titulo{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:26px 0 12px;}
+.anm-titulo h3{margin:0;font-size:15px;font-weight:800;color:var(--texto);}
+.anm-titulo span{font-size:12px;color:var(--texto-3);}
+.anm-sec{background:var(--bg-2);border:1px solid var(--borda-forte);border-radius:14px;margin-bottom:12px;overflow:hidden;}
+.anm-sec-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--borda-forte);}
+.anm-sec-t{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#f97316;}
+.anm-sec-c{font-size:11.5px;color:var(--texto-3);white-space:nowrap;}
+.anm-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 22px;padding:14px 16px;}
+.anm-item{min-width:0;}
+.anm-item.largo{grid-column:1/-1;}
+.anm-q{font-size:12px;color:var(--texto-2);line-height:1.35;}
+.anm-r{font-size:14px;font-weight:700;color:var(--texto);margin-top:4px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-line;}
+.anm-pill{display:inline-block;font-size:12px;font-weight:800;padding:3px 10px;border-radius:999px;}
+.anm-pill.sim{background:rgba(249,115,22,.14);color:#f97316;}
+.anm-pill.nao{background:rgba(74,222,128,.12);color:#4ade80;}
+.anm-vazias{padding:0 16px 12px;}
+.anm-vazias summary{font-size:12px;color:var(--texto-3);cursor:pointer;user-select:none;}
+.anm-vazias ul{margin:8px 0 0;padding-left:18px;font-size:12.5px;color:var(--texto-3);line-height:1.6;}
+.anm-sec.so-vazias .anm-vazias{padding-top:12px;}
+.anm-botoes{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;}
+.anm-botoes .btn{flex:1 1 220px;}
+@media (max-width:640px){.anm-grid{grid-template-columns:1fr;}.anm-top{grid-template-columns:repeat(2,1fr);}.anm-top .anm-stat:last-child:nth-child(odd){grid-column:1/-1;}}
 </style>
 </head>
 <body>
@@ -477,26 +511,30 @@ function renderAnamneseTab(container) {
     container.appendChild(preencherBtn);
     return;
   }
-  const linha = (label, valor) => el(
-    '<div class="list-row"><div class="list-row-meta" style="text-transform:uppercase;letter-spacing:.04em;font-size:10.5px;">' + esc(label) + '</div>' +
-    '<div class="list-row-nome" style="margin-top:4px;">' + esc(valor || '—') + '</div></div>'
-  );
-  container.appendChild(linha('Objetivo', OBJETIVO_LABEL[anamnese.objetivo] || anamnese.objetivo));
-  container.appendChild(linha('Tempo de treino', anamnese.tempo_treino ? TEMPO_TREINO_LABEL[anamnese.tempo_treino] : (anamnese.nivel ? NIVEL_LABEL[anamnese.nivel] || anamnese.nivel : null)));
-  container.appendChild(linha('Sexo', anamnese.sexo === 'M' ? 'Masculino' : anamnese.sexo === 'F' ? 'Feminino' : null));
-  container.appendChild(linha('Idade / Altura / Peso', [
-    anamnese.idade ? anamnese.idade + ' anos' : null,
-    anamnese.altura_cm ? anamnese.altura_cm + ' cm' : null,
-    anamnese.peso_kg ? anamnese.peso_kg + ' kg' : null
-  ].filter(Boolean).join(' · ') || null));
-  container.appendChild(linha('Lesões / condições médicas', anamnese.lesoes));
-  container.appendChild(linha('Medicamentos em uso', anamnese.medicamentos));
-  container.appendChild(linha('Restrições alimentares', anamnese.restricoes));
-  container.appendChild(el('<div class="sub" style="margin-top:6px;">Respondido em ' + new Date(anamnese.respondido_em).toLocaleDateString('pt-BR') + '</div>'));
+  const stat = (label, valor, sufixo, destaque) => '<div class="anm-stat' + (destaque ? ' destaque' : '') + '"><div class="anm-stat-l">' + esc(label) + '</div>' +
+    '<div class="anm-stat-v">' + (valor != null && valor !== '' ? esc(valor) + (sufixo ? '<small>' + esc(sufixo) + '</small>' : '') : '<span style="color:var(--texto-4);">—</span>') + '</div></div>';
+  const alturaM = anamnese.altura_cm ? Number(anamnese.altura_cm) / 100 : null;
+  const imc = alturaM && anamnese.peso_kg ? Number(anamnese.peso_kg) / (alturaM * alturaM) : null;
+  container.appendChild(el('<div class="anm-top">' +
+    stat('Objetivo', OBJETIVO_LABEL[anamnese.objetivo] || anamnese.objetivo, '', true) +
+    stat('Tempo de treino', anamnese.tempo_treino ? TEMPO_TREINO_LABEL[anamnese.tempo_treino] : (anamnese.nivel ? NIVEL_LABEL[anamnese.nivel] || anamnese.nivel : null)) +
+    stat('Sexo', anamnese.sexo === 'M' ? 'Masculino' : anamnese.sexo === 'F' ? 'Feminino' : null) +
+    stat('Idade', anamnese.idade, 'anos') +
+    stat('Altura', anamnese.altura_cm, 'cm') +
+    stat('Peso', anamnese.peso_kg, 'kg') +
+    stat('IMC', imc ? imc.toFixed(1).replace('.', ',') : null) +
+  '</div>'));
 
-  const editBtn = el('<button type="button" class="btn btn-outline btn-block" style="margin-top:14px;">Editar dados da anamnese</button>');
-  editBtn.addEventListener('click', () => { anamneseFormOpen = true; render(); });
-  container.appendChild(editBtn);
+  const saude = (label, valor) => {
+    const tem = valor && String(valor).trim();
+    return '<div class="anm-saude-item' + (tem ? ' tem' : '') + '"><div class="anm-stat-l">' + esc(label) + '</div><div class="anm-stat-v">' + esc(tem ? valor : 'Nada informado') + '</div></div>';
+  };
+  container.appendChild(el('<div class="anm-saude">' +
+    saude('Lesões / condições médicas', anamnese.lesoes) +
+    saude('Medicamentos em uso', anamnese.medicamentos) +
+    saude('Restrições alimentares', anamnese.restricoes) +
+  '</div>'));
+  container.appendChild(el('<div class="anm-meta">Respondido em ' + new Date(anamnese.respondido_em).toLocaleDateString('pt-BR') + '</div>'));
 
   const secoesComPerguntas = (anamneseEstrutura.secoes || []).slice().sort((a, b) => a.ordem - b.ordem)
     .map(sec => ({
@@ -508,24 +546,42 @@ function renderAnamneseTab(container) {
     .filter(s => s.perguntas.length);
 
   if (secoesComPerguntas.length) {
-    container.appendChild(el('<div class="sub" style="margin:22px 0 10px;">Anamnese detalhada</div>'));
-    secoesComPerguntas.forEach(({ sec, perguntas }) => {
-      const secBox = el('<div style="margin-bottom:16px;"></div>');
-      secBox.appendChild(el('<div class="list-row-meta" style="text-transform:uppercase;letter-spacing:.04em;font-size:10.5px;margin-bottom:6px;">' + esc(sec.titulo) + '</div>'));
+    let total = 0, respondidas = 0;
+    const secoesHtml = secoesComPerguntas.map(({ sec, perguntas }) => {
+      const comResp = [], semResp = [];
       perguntas.forEach(q => {
-        const valorFmt = anamneseFormatarResposta(q, anamneseDinamica[q.id]);
-        secBox.appendChild(el(
-          '<div style="margin-bottom:8px;"><div style="font-size:12.5px;color:#9aa4b2;">' + esc(q.label) + '</div>' +
-          '<div style="font-size:13.5px;color:' + (valorFmt ? '#e5e9f0' : '#66707e') + ';margin-top:2px;">' + esc(valorFmt || 'Não respondido') + '</div></div>'
-        ));
+        const v = anamneseFormatarResposta(q, anamneseDinamica[q.id]);
+        if (v != null && String(v).trim() !== '') comResp.push({ q, v: String(v) }); else semResp.push(q);
       });
-      container.appendChild(secBox);
-    });
+      total += perguntas.length; respondidas += comResp.length;
+      const itens = comResp.map(({ q, v }) => {
+        const norm = v.trim().toLowerCase();
+        const resp = norm === 'sim' ? '<span class="anm-pill sim">Sim</span>'
+          : norm === 'não' || norm === 'nao' ? '<span class="anm-pill nao">Não</span>'
+          : esc(v);
+        if (q.tipo === 'lista_pares') v = v.split('; ').join('\n');
+        const largo = v.length > 60 || q.tipo === 'lista_pares' || q.tipo === 'texto_longo';
+        return '<div class="anm-item' + (largo ? ' largo' : '') + '"><div class="anm-q">' + esc(q.label) + '</div><div class="anm-r">' + resp + '</div></div>';
+      }).join('');
+      const vazias = semResp.length
+        ? '<details class="anm-vazias"><summary>' + semResp.length + (semResp.length === 1 ? ' pergunta sem resposta' : ' perguntas sem resposta') + '</summary><ul>' +
+          semResp.map(q => '<li>' + esc(q.label) + '</li>').join('') + '</ul></details>'
+        : '';
+      return '<div class="anm-sec' + (comResp.length ? '' : ' so-vazias') + '"><div class="anm-sec-h"><div class="anm-sec-t">' + esc(sec.titulo) + '</div>' +
+        '<div class="anm-sec-c">' + comResp.length + ' de ' + perguntas.length + '</div></div>' +
+        (comResp.length ? '<div class="anm-grid">' + itens + '</div>' : '') + vazias + '</div>';
+    }).join('');
+    container.appendChild(el('<div class="anm-titulo"><h3>Anamnese detalhada</h3><span>' + respondidas + ' de ' + total + ' respondidas</span></div>'));
+    container.appendChild(el('<div>' + secoesHtml + '</div>'));
   }
 
-  const editDinBtn = el('<button type="button" class="btn btn-outline btn-block" style="margin-top:6px;">Editar respostas completas da anamnese</button>');
+  const botoes = el('<div class="anm-botoes"></div>');
+  const editBtn = el('<button type="button" class="btn btn-outline">Editar dados básicos</button>');
+  editBtn.addEventListener('click', () => { anamneseFormOpen = true; render(); });
+  const editDinBtn = el('<button type="button" class="btn btn-outline">Editar respostas completas</button>');
   editDinBtn.addEventListener('click', () => { anamneseDinamicaFormOpen = true; render(); });
-  container.appendChild(editDinBtn);
+  botoes.appendChild(editBtn); botoes.appendChild(editDinBtn);
+  container.appendChild(botoes);
 }
 
 // O aluno só preenche nome/sexo/idade/altura/peso/objetivo (anamnese.html).
