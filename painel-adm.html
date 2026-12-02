@@ -288,25 +288,26 @@ async function init() {
 
   await carregarDados();
   render();
+  sincronizarLiquidos();
 }
 
 async function carregarDados() {
-  const [trainersRes, planosRes, assinPagRes, clientesRes, treinosRes, agendamentosRes, pagamentosRes] = await Promise.all([
+  let [trainersRes, planosRes, assinPagRes, clientesRes, treinosRes, agendamentosRes, pagamentosRes] = await Promise.all([
     supabaseClient.from('trainers').select('id, nome, email, status_assinatura, plano_id, trial_termina_em, created_at, afiliado_id, afiliado_vinculado_em'),
     supabaseClient.from('planos_assinatura').select('id, nome, valor'),
-    supabaseClient.from('assinatura_pagamentos').select('trainer_id, valor, status, data_pagamento'),
+    supabaseClient.from('assinatura_pagamentos').select('trainer_id, valor, valor_liquido, status, data_pagamento'),
     supabaseClient.from('clientes').select('id, trainer_id, nome, status, created_at, auth_user_id'),
     supabaseClient.from('treinos').select('id, trainer_id, cliente_id'),
     supabaseClient.from('agendamentos').select('id, trainer_id'),
     supabaseClient.from('pagamentos').select('trainer_id, valor, data'),
   ]);
   // Telas novas (migrations 0068/0069). Falha aqui não derruba o resto do painel.
-  const [afRes, clqRes, comRes, prodRes, compRes, impRes] = await Promise.all([
+  let [afRes, clqRes, comRes, prodRes, compRes, impRes] = await Promise.all([
     supabaseClient.from('afiliados').select('*').order('created_at', { ascending: false }),
     supabaseClient.from('afiliado_cliques').select('afiliado_id, created_at'),
     supabaseClient.from('comissoes_afiliado').select('*').order('created_at', { ascending: false }),
     supabaseClient.from('produtos').select('id, trainer_id, nome, preco, publicado, arquivado, created_at'),
-    supabaseClient.from('compras_produto').select('id, produto_id, trainer_id, valor, status, tipo, pago_em, created_at'),
+    supabaseClient.from('compras_produto').select('id, produto_id, trainer_id, valor, valor_liquido, status, tipo, pago_em, created_at'),
     supabaseClient.from('importacoes_treino').select('id, trainer_id, status, erro, created_at, cota_consumida_em'),
   ]);
   // Ficha/atenção (migration 0075): sem ela o painel segue, só sem uso/último acesso.
@@ -314,6 +315,13 @@ async function carregarDados() {
   STATE.resumo = {};
   (resumoRes.data || []).forEach(function (r) { STATE.resumo[r.trainer_id] = r; });
   STATE.resumoOk = !resumoRes.error;
+  // Antes da migration 0076 não existe valor_liquido: refaz sem a coluna.
+  if (compRes.error && /valor_liquido/.test(compRes.error.message)) {
+    compRes = await supabaseClient.from('compras_produto').select('id, produto_id, trainer_id, valor, status, tipo, pago_em, created_at');
+  }
+  if (assinPagRes.error && /valor_liquido/.test(assinPagRes.error.message)) {
+    assinPagRes = await supabaseClient.from('assinatura_pagamentos').select('trainer_id, valor, status, data_pagamento');
+  }
   STATE.errosNovos = [afRes, clqRes, comRes, prodRes, compRes, impRes].filter(function (r) { return r.error; }).map(function (r) { return r.error.message; });
 
   STATE.raw = {
@@ -554,17 +562,21 @@ function renderReceita(app) {
   const receitaPeriodo = confirmados
     .filter(function (p) { return p.data_pagamento && new Date(p.data_pagamento + 'T00:00:00') >= cutoff; })
     .reduce(function (s, p) { return s + Number(p.valor); }, 0);
+  const receitaLiqPeriodo = confirmados
+    .filter(function (p) { return p.data_pagamento && new Date(p.data_pagamento + 'T00:00:00') >= cutoff; })
+    .reduce(function (s, p) { return s + liquidoDe(p); }, 0);
 
   app.appendChild(el('<h2>Financeiro</h2>'));
   const cards = el('<div class="cards"></div>');
   cards.appendChild(el(cardHTML('MRR atual', fmtBRL(mrr), true)));
   cards.appendChild(el(cardHTML('ARR projetado', fmtBRL(arr), false, 'run rate anualizado (MRR × 12)')));
-  cards.appendChild(el(cardHTML('Receita no período', fmtBRL(receitaPeriodo), false, 'cobranças confirmadas via Asaas')));
+  cards.appendChild(el(cardHTML('Receita no período', fmtBRL(receitaPeriodo), false, 'bruto · você recebe ' + fmtBRL(receitaLiqPeriodo) + ' líquido')));
   cards.appendChild(el(cardHTML('Ticket médio', fmtBRL(ticketMedio), false, 'por profissional ativo')));
   cards.appendChild(el(cardHTML('Inadimplência', fmtPct(inadimplenciaPct), false, inadimplentes.length + ' profissional(is) em atraso', true)));
   const vendasProdPeriodo = raw.compras.filter(function (c) { return c.status === 'pago' && c.pago_em && new Date(c.pago_em) >= cutoff; });
   const gmvProdutos = vendasProdPeriodo.reduce(function (s, c) { return s + Number(c.valor); }, 0);
-  cards.appendChild(el(cardHTML('Vendas de produtos digitais', fmtBRL(gmvProdutos), false, vendasProdPeriodo.length + ' venda(s) no período · dinheiro dos profissionais')));
+  const liqProdutos = vendasProdPeriodo.reduce(function (s, c) { return s + liquidoDe(c); }, 0);
+  cards.appendChild(el(cardHTML('Vendas de produtos digitais', fmtBRL(liqProdutos), false, 'líquido · bruto ' + fmtBRL(gmvProdutos) + ' em ' + vendasProdPeriodo.length + ' venda(s) · dinheiro dos profissionais')));
   const comissoesAPagar = raw.comissoes.filter(function (c) { return c.status === 'a_pagar'; }).reduce(function (s, c) { return s + Number(c.valor); }, 0);
   cards.appendChild(el(cardHTML('Comissões a pagar', fmtBRL(comissoesAPagar), false, 'afiliados', comissoesAPagar > 0)));
   app.appendChild(cards);
@@ -581,12 +593,13 @@ function renderReceita(app) {
   app.appendChild(chartPanel);
 
   const totalReceita = monthlyTotals.reduce(function (a, b) { return a + b; }, 0) || receitaPeriodo;
-  const compPanel = el('<div class="panel"><h3>Entradas na conta Asaas</h3><div class="panel-sub">Assinaturas são receita da Elo; vendas de produtos digitais entram na mesma conta mas pertencem aos profissionais (repasse abaixo)</div></div>');
-  const totalEntradas = receitaPeriodo + gmvProdutos;
-  [['Assinaturas de personais (receita Elo)', receitaPeriodo, '#f97316'], ['Produtos digitais (a repassar)', gmvProdutos, '#a855f7']].forEach(function (r) {
+  const compPanel = el('<div class="panel"><h3>Entradas na conta Asaas</h3><div class="panel-sub">Valor líquido — o que cai na conta depois da taxa do Asaas. Assinaturas são receita da Elo; produtos digitais pertencem aos profissionais (repasse abaixo)</div></div>');
+  const totalEntradas = receitaLiqPeriodo + liqProdutos;
+  [['Assinaturas de personais (receita Elo)', receitaLiqPeriodo, '#f97316', receitaPeriodo], ['Produtos digitais (a repassar)', liqProdutos, '#a855f7', gmvProdutos]].forEach(function (r) {
     const pct = totalEntradas ? (r[1] / totalEntradas) * 100 : 0;
+    const taxa = r[3] - r[1];
     compPanel.appendChild(el(
-      '<div style="margin-bottom:12px;"><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px;"><span>' + r[0] + '</span><b>' + fmtBRL(r[1]) + ' · ' + fmtPct(pct) + '</b></div>' +
+      '<div style="margin-bottom:12px;"><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px;gap:10px;"><span>' + r[0] + '<span style="display:block;font-size:11.5px;color:var(--texto-4);">bruto ' + fmtBRL(r[3]) + (taxa > 0.004 ? ' · taxa Asaas ' + fmtBRL(taxa) : '') + '</span></span><b style="white-space:nowrap;">' + fmtBRL(r[1]) + ' · ' + fmtPct(pct) + '</b></div>' +
       '<div class="funnel-track"><div class="funnel-fill" style="width:' + pct.toFixed(1) + '%;background:' + r[2] + '"></div></div></div>'
     ));
   });
@@ -1182,17 +1195,21 @@ function renderRepassesProdutos(app, raw) {
   raw.trainers.forEach(function (t) { trainersById[t.id] = t; });
   const por = {};
   raw.compras.filter(function (c) { return c.status === 'pago'; }).forEach(function (c) {
-    const r = por[c.trainer_id] = por[c.trainer_id] || { periodo: 0, vendas: 0, total: 0 };
-    r.total += Number(c.valor);
-    if (c.pago_em && new Date(c.pago_em) >= cutoff) { r.periodo += Number(c.valor); r.vendas++; }
+    const r = por[c.trainer_id] = por[c.trainer_id] || { periodo: 0, periodoBruto: 0, vendas: 0, total: 0, semLiquido: 0 };
+    r.total += liquidoDe(c);
+    if (c.valor_liquido == null) r.semLiquido++;
+    if (c.pago_em && new Date(c.pago_em) >= cutoff) { r.periodo += liquidoDe(c); r.periodoBruto += Number(c.valor); r.vendas++; }
   });
-  const panel = el('<div class="panel"><h3>Repasse de produtos digitais</h3><div class="panel-sub">Vendas confirmadas por profissional. O valor entra na conta Asaas da Elo e precisa ser repassado (ainda não há split automático).</div></div>');
+  const panel = el('<div class="panel"><h3>Repasse de produtos digitais</h3><div class="panel-sub">Vendas confirmadas por profissional. "A repassar" é o líquido — o que entrou na conta Asaas da Elo depois da taxa (ainda não há split automático).</div></div>');
   const ids = Object.keys(por).sort(function (a, b) { return por[b].periodo - por[a].periodo; });
   if (!ids.length) { panel.appendChild(el('<div class="empty-panel">Nenhuma venda de produto digital ainda.</div>')); app.appendChild(panel); return; }
-  const table = el('<table><thead><tr><th>Profissional</th><th>Vendas no período</th><th>Valor no período</th><th>Total acumulado</th></tr></thead><tbody></tbody></table>');
+  const table = el('<table><thead><tr><th>Profissional</th><th>Vendas no período</th><th>Bruto</th><th>Taxa Asaas</th><th>A repassar (líquido)</th><th>Total acumulado</th></tr></thead><tbody></tbody></table>');
   ids.forEach(function (id) {
     const t = trainersById[id];
-    table.querySelector('tbody').appendChild(el('<tr><td>' + esc(t ? (t.nome || t.email) : '—') + '</td><td>' + por[id].vendas + '</td><td>' + fmtBRL(por[id].periodo) + '</td><td>' + fmtBRL(por[id].total) + '</td></tr>'));
+    const r = por[id];
+    const taxa = r.periodoBruto - r.periodo;
+    table.querySelector('tbody').appendChild(el('<tr><td>' + esc(t ? (t.nome || t.email) : '—') + '</td><td>' + r.vendas + '</td><td>' + fmtBRL(r.periodoBruto) + '</td><td>' + (taxa > 0.004 ? '− ' + fmtBRL(taxa) : '—') + '</td><td><b>' + fmtBRL(r.periodo) + '</b>' +
+      (r.semLiquido ? '<div style="font-size:11px;color:#facc15;">' + r.semLiquido + ' venda(s) sem o líquido do Asaas ainda — mostrando o bruto</div>' : '') + '</td><td>' + fmtBRL(r.total) + '</td></tr>'));
   });
   panel.appendChild(table);
   app.appendChild(panel);
@@ -1289,6 +1306,19 @@ function linkWhats(tel, msg) {
   if (d.length <= 11) d = '55' + d;
   return 'https://wa.me/' + d + '?text=' + encodeURIComponent(msg);
 }
+function liquidoDe(p) { return p.valor_liquido != null ? Number(p.valor_liquido) : Number(p.valor) || 0; }
+
+// Busca no Asaas o líquido dos pagamentos que ainda não têm (1x por sessão).
+async function sincronizarLiquidos() {
+  if (STATE.liqSincronizado) return;
+  STATE.liqSincronizado = true;
+  const pendente = STATE.raw.compras.some(function (c) { return c.status === 'pago' && c.valor_liquido === null; }) ||
+    STATE.raw.assinaturaPagamentos.some(function (p) { return ['CONFIRMED', 'RECEIVED'].includes(p.status) && p.valor_liquido === null; });
+  if (!pendente) return;
+  const { data, error } = await supabaseClient.functions.invoke('admin-sincronizar-liquido', { body: {} });
+  if (!error && data && data.atualizados) { await carregarDados(); render(); }
+}
+
 function resumoDe(t) { return (STATE.resumo && STATE.resumo[t.id]) || {}; }
 
 function listasAtencao(raw) {

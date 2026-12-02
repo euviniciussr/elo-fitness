@@ -52,6 +52,10 @@ Deno.serve(async (req) => {
         p_compra: compraId, p_payment_id: payment.id, p_valor: payment.value,
       });
       if (error) throw error;
+      // Líquido (depois da taxa do Asaas) — é o que precisa ser repassado.
+      if (payment.netValue != null) {
+        await serviceClient().from("compras_produto").update({ valor_liquido: payment.netValue }).eq("id", compraId);
+      }
       return jsonResponse({ ok: true, produto: data });
     }
 
@@ -77,6 +81,7 @@ Deno.serve(async (req) => {
         trainer_id: trainerId,
         asaas_payment_id: payment.id,
         valor: payment.value,
+        valor_liquido: payment.netValue ?? null,
         status: payment.status,
         data_pagamento: new Date().toISOString().slice(0, 10),
       }, { onConflict: "asaas_payment_id" });
