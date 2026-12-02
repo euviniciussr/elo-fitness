@@ -444,14 +444,19 @@ async function fotoAssinarComMiniaturas(fotos) {
 function fotoImgGrade(img, f) {
   img.loading = 'lazy';
   img.decoding = 'async';
+  // Aparece inteira de uma vez (sem ir pintando em faixas enquanto baixa).
+  img.style.opacity = '0';
+  img.style.transition = 'opacity .25s';
+  const mostrar = () => { img.style.opacity = '1'; };
   if (f.thumb) {
+    img.onload = mostrar;
     img.onerror = () => { img.onerror = null; img.src = f.url; };
     img.src = f.thumb;
     return;
   }
-  if (!f.url || !f.path) { img.src = f.url || ''; return; }
+  if (!f.url || !f.path) { img.onload = mostrar; img.src = f.url || ''; return; }
   img.crossOrigin = 'anonymous';
-  img.onload = () => { img.onload = null; fotoSubirMiniatura(f.path, img); };
-  img.onerror = () => { img.onerror = null; img.onload = null; img.removeAttribute('crossorigin'); img.src = f.url; };
+  img.onload = () => { mostrar(); img.onload = mostrar; fotoSubirMiniatura(f.path, img); };
+  img.onerror = () => { img.onerror = null; img.onload = mostrar; img.removeAttribute('crossorigin'); img.src = f.url; };
   img.src = f.url;
 }

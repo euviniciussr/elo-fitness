@@ -24,7 +24,7 @@
 <script src="js/avaliacao-charts.js"></script>
 <script src="js/evolucao-treino.js"></script>
 <script src="js/avaliacao-pdf.js"></script>
-<script src="js/fotos-evolucao.js?v=2"></script>
+<script src="js/fotos-evolucao.js?v=3"></script>
 <script src="js/macros.js"></script>
 <style>
 :root{
@@ -2830,7 +2830,7 @@ function mesAnoLabel(dataISO) {
 }
 
 function fotoThumb(f) {
-  const wrap = el('<div style="position:relative;cursor:zoom-in;"></div>');
+  const wrap = el('<div style="position:relative;cursor:zoom-in;background:rgba(138,147,160,.12);border-radius:10px;"></div>');
   const img = el('<img alt="" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;border:1px solid #1e2633;display:block;">');
   fotoImgGrade(img, f);
   wrap.appendChild(img);
