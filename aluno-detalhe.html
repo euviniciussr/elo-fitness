@@ -178,6 +178,38 @@ textarea{resize:vertical;min-height:52px;}
 .anm-botoes{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;}
 .anm-botoes .btn{flex:1 1 220px;}
 @media (max-width:640px){.anm-grid{grid-template-columns:1fr;}.anm-top{grid-template-columns:repeat(2,1fr);}.anm-top .anm-stat:last-child:nth-child(odd){grid-column:1/-1;}}
+.dt-card{background:var(--bg-2);border:1px solid var(--borda-forte);border-radius:16px;padding:18px;margin-bottom:14px;}
+.dt-h{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.dt-nome{font-size:17px;font-weight:800;color:var(--texto);}
+.dt-sub{font-size:12px;color:var(--texto-3);margin-top:3px;}
+.dt-tag{display:inline-block;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;margin-left:8px;vertical-align:2px;}
+.dt-tag.on{background:rgba(74,222,128,.12);color:#4ade80;}
+.dt-tag.off{background:rgba(250,204,21,.12);color:#facc15;}
+.dt-acoes{display:flex;gap:8px;}
+.dt-acoes .btn{padding:8px 14px;font-size:13px;}
+.dt-del{background:none;border:1px solid rgba(248,113,113,.35);color:#f87171;border-radius:10px;font-family:inherit;font-size:13px;font-weight:700;padding:8px 14px;cursor:pointer;}
+.dt-macros{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0 6px;}
+.dt-m{background:var(--bg);border:1px solid var(--borda-forte);border-radius:12px;padding:10px 12px;}
+.dt-m-l{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--texto-3);}
+.dt-m-v{font-size:18px;font-weight:800;color:var(--texto);margin-top:3px;}
+.dt-m-v small{font-size:11.5px;font-weight:600;color:var(--texto-3);margin-left:2px;}
+.dt-m.kcal .dt-m-v{color:#f97316;}
+.dt-barra{height:4px;border-radius:4px;background:var(--borda-forte);margin-top:7px;overflow:hidden;}
+.dt-barra i{display:block;height:100%;border-radius:4px;}
+.dt-obs{font-size:12.5px;color:var(--texto-2);background:var(--bg);border:1px solid var(--borda-forte);border-left:3px solid #f97316;border-radius:10px;padding:10px 12px;margin-top:12px;white-space:pre-line;}
+.dt-ref{border:1px solid var(--borda-forte);border-radius:12px;margin-top:12px;overflow:hidden;}
+.dt-ref-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:var(--bg);flex-wrap:wrap;}
+.dt-ref-n{font-size:14px;font-weight:800;color:var(--texto);}
+.dt-ref-n span{font-size:11px;font-weight:700;color:var(--texto-3);margin-left:6px;}
+.dt-ref-k{font-size:12px;color:var(--texto-3);white-space:nowrap;}
+.dt-ref-k b{color:#f97316;font-weight:800;}
+.dt-it{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:9px 14px;border-top:1px solid var(--borda-forte);font-size:13px;}
+.dt-it-n{color:var(--texto);min-width:0;overflow-wrap:anywhere;}
+.dt-it-n em{font-style:normal;font-size:11px;color:var(--texto-3);margin-left:6px;}
+.dt-it-q{color:var(--texto-2);font-weight:700;white-space:nowrap;}
+.dt-it-q small{color:var(--texto-3);font-weight:600;margin-left:8px;}
+.dt-vazio{padding:10px 14px;border-top:1px solid var(--borda-forte);font-size:12.5px;color:var(--texto-3);}
+@media (max-width:640px){.dt-macros{grid-template-columns:repeat(2,1fr);}.dt-it-q small{display:none;}}
 </style>
 </head>
 <body>
@@ -2131,40 +2163,85 @@ function montarDietaUrl(dietaId) {
   return url;
 }
 
-function resumoRefeicao(r) {
-  if (r.opcoes && r.opcoes.length) {
-    return r.opcoes[0].itens.map(it => it.nome + ' (' + it.quantidade_g + 'g)').join(', ') || 'Sem alimentos ainda';
-  }
-  return r.itens || '';
-}
-
 function renderDietaTab(container) {
   if (!dietaList.length) {
     container.appendChild(el('<div class="empty">Nenhuma dieta atribuída a esse aluno ainda.</div>'));
   }
+  const num = (v, casas) => {
+    const n = Number(v) || 0;
+    return n.toLocaleString('pt-BR', { maximumFractionDigits: casas == null ? 0 : casas });
+  };
+  const somaItensDieta = itens => (itens || []).reduce((a, it) => {
+    a.kcal += Number(it.kcal) || 0; a.p += Number(it.proteina_g) || 0;
+    a.c += Number(it.carboidrato_g) || 0; a.g += Number(it.gordura_g) || 0;
+    return a;
+  }, { kcal: 0, p: 0, c: 0, g: 0 });
+
   dietaList.forEach(d => {
-    const row = el(
-      '<div class="list-row">' +
-        '<div class="list-row-nome">' + d.nome + '</div>' +
-        '<div class="list-row-meta">' + (d.meta_calorica || 'Meta calórica não definida') + '</div>' +
-        (d.observacoes ? '<div class="list-row-meta" style="margin-top:6px;">' + d.observacoes + '</div>' : '') +
-      '</div>'
-    );
-    (d.refeicoes || []).forEach(r => {
-      row.appendChild(el('<div class="ex-item"><div class="ex-nome">' + r.nome + '</div><div class="ex-meta">' + resumoRefeicao(r) + '</div></div>'));
+    const refeicoesD = d.refeicoes || [];
+    const total = { kcal: 0, p: 0, c: 0, g: 0 };
+    refeicoesD.forEach(r => {
+      if (!r.opcoes || !r.opcoes.length) return;
+      const s = somaItensDieta(r.opcoes[0].itens);
+      total.kcal += s.kcal; total.p += s.p; total.c += s.c; total.g += s.g;
     });
-    const actions = el('<div class="list-row-actions"></div>');
-    const editBtn = el('<a class="btn-ghost" style="color:#9aa4b2;" href="' + montarDietaUrl(d.id) + '">Editar</a>');
-    const delBtn = el('<button type="button" class="btn-ghost">Excluir</button>');
+    const metaKcal = parseFloat(String(d.meta_calorica || '').replace(/\./g, '').replace(',', '.')) || null;
+    const macro = (cls, label, valor, un, meta, cor) => {
+      const pct = meta ? Math.min(100, Math.round(valor / meta * 100)) : null;
+      return '<div class="dt-m ' + cls + '"><div class="dt-m-l">' + label + '</div>' +
+        '<div class="dt-m-v">' + num(valor) + '<small>' + un + (meta ? ' / ' + num(meta) : '') + '</small></div>' +
+        (pct != null ? '<div class="dt-barra"><i style="width:' + pct + '%;background:' + cor + ';"></i></div>' : '') + '</div>';
+    };
+    const temItens = total.kcal > 0;
+    const habilitado = d.habilitado !== false;
+
+    const card = el('<div class="dt-card"></div>');
+    const head = el('<div class="dt-h"><div><div class="dt-nome">' + esc(d.nome) +
+      '<span class="dt-tag ' + (habilitado ? 'on">Visível pro aluno' : 'off">Oculta pro aluno') + '</span></div>' +
+      '<div class="dt-sub">' + (d.meta_calorica ? 'Meta: ' + esc(d.meta_calorica) : 'Meta calórica não definida') + ' · ' + refeicoesD.length + (refeicoesD.length === 1 ? ' refeição' : ' refeições') + '</div></div></div>');
+    const acoes = el('<div class="dt-acoes"></div>');
+    acoes.appendChild(el('<a class="btn btn-outline" href="' + montarDietaUrl(d.id) + '">Editar</a>'));
+    const delBtn = el('<button type="button" class="dt-del">Excluir</button>');
     delBtn.addEventListener('click', async () => {
       if (!window.confirm('Excluir a dieta "' + d.nome + '"?')) return;
       await supabaseClient.from('dietas').delete().eq('id', d.id);
       dietaList = dietaList.filter(x => x.id !== d.id);
       render();
     });
-    actions.appendChild(editBtn); actions.appendChild(delBtn);
-    row.appendChild(actions);
-    container.appendChild(row);
+    acoes.appendChild(delBtn);
+    head.appendChild(acoes);
+    card.appendChild(head);
+
+    if (temItens) {
+      card.appendChild(el('<div class="dt-macros">' +
+        macro('kcal', 'Calorias', total.kcal, ' kcal', metaKcal, '#f97316') +
+        macro('', 'Proteínas', total.p, 'g', Number(d.proteina_g) || null, '#60a5fa') +
+        macro('', 'Carboidratos', total.c, 'g', Number(d.carboidrato_g) || null, '#4ade80') +
+        macro('', 'Gorduras', total.g, 'g', Number(d.gordura_g) || null, '#facc15') +
+      '</div>'));
+    }
+    if (d.observacoes) card.appendChild(el('<div class="dt-obs">' + esc(d.observacoes) + '</div>'));
+
+    refeicoesD.forEach(r => {
+      const opcoes = r.opcoes || [];
+      const itens = opcoes.length ? (opcoes[0].itens || []) : [];
+      const s = somaItensDieta(itens);
+      let corpo;
+      if (opcoes.length) {
+        corpo = itens.length ? itens.map(it => {
+          const subs = (it.substituiveis || []).length;
+          return '<div class="dt-it"><div class="dt-it-n">' + esc(it.nome) + (subs ? '<em>↔ ' + subs + (subs === 1 ? ' substituição' : ' substituições') + '</em>' : '') + '</div>' +
+            '<div class="dt-it-q">' + num(it.quantidade_g) + 'g' + (it.kcal ? '<small>' + num(it.kcal) + ' kcal</small>' : '') + '</div></div>';
+        }).join('') : '<div class="dt-vazio">Sem alimentos ainda</div>';
+      } else {
+        corpo = r.itens ? '<div class="dt-vazio" style="color:var(--texto);white-space:pre-line;">' + esc(r.itens) + '</div>' : '<div class="dt-vazio">Sem alimentos ainda</div>';
+      }
+      card.appendChild(el('<div class="dt-ref"><div class="dt-ref-h"><div class="dt-ref-n">' + esc(r.nome) +
+        (opcoes.length > 1 ? '<span>+' + (opcoes.length - 1) + (opcoes.length === 2 ? ' opção' : ' opções') + '</span>' : '') + '</div>' +
+        (s.kcal ? '<div class="dt-ref-k"><b>' + num(s.kcal) + ' kcal</b> · P ' + num(s.p) + 'g · C ' + num(s.c) + 'g · G ' + num(s.g) + 'g</div>' : '') +
+        '</div>' + corpo + '</div>'));
+    });
+    container.appendChild(card);
   });
 
   const novoBtn = el('<a class="btn btn-outline btn-block" style="margin-top:6px;display:block;text-align:center;" href="' + montarDietaUrl() + '">+ Criar dieta</a>');
