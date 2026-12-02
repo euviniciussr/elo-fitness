@@ -52,6 +52,24 @@ const ChatConversa = (function () {
   function iniciaisDe(nome) {
     return String(nome || '?').trim().split(/\s+/).slice(0, 2).map(function (p) { return p[0]; }).join('').toUpperCase() || '?';
   }
+  // Abre uma foto em tela cheia (fotos do chat e foto de perfil).
+  function verFoto(src) {
+    if (!src) return;
+    injetarCss();
+    const v = el('<div class="chat-viewer"><img alt=""><button type="button" aria-label="Fechar">' + ICONES.fechar + '</button></div>');
+    v.querySelector('img').src = src;
+    v.addEventListener('click', function (e) { if (e.target === v || e.target.closest('button')) v.remove(); });
+    const esc_ = function (e) { if (e.key === 'Escape') { v.remove(); document.removeEventListener('keydown', esc_); } };
+    document.addEventListener('keydown', esc_);
+    document.body.appendChild(v);
+  }
+  // Foto de perfil clicável: abre ampliada sem disparar o clique do pai.
+  function fotoClicavel(raizEl) {
+    raizEl.querySelectorAll('.chat-av img').forEach(function (img) {
+      const av = img.parentNode; av.style.cursor = 'zoom-in';
+      av.addEventListener('click', function (e) { e.stopPropagation(); verFoto(img.src); });
+    });
+  }
   function avatarHtml(fotoUrl, nome, tam) {
     tam = tam || 40;
     const st = 'width:' + tam + 'px;height:' + tam + 'px;font-size:' + Math.round(tam * 0.36) + 'px;';
@@ -234,7 +252,9 @@ html[data-tema="claro"] .chat-av{background:#fff1e6;}
       v.addEventListener('click', opts.onVoltar);
       topo.appendChild(v);
     }
-    topo.appendChild(el(avatarHtml(opts.fotoUrl, opts.nome, opts.compacto ? 32 : 40)));
+    const avTopo = el(avatarHtml(opts.fotoUrl, opts.nome, opts.compacto ? 32 : 40));
+    fotoClicavel(el('<div></div>').appendChild(avTopo).parentNode);
+    topo.appendChild(avTopo);
     const nomeTag = opts.linkPerfil ? 'a href="' + esc(opts.linkPerfil) + '"' : 'div';
     const info = el('<div style="min-width:0;flex:1;"><' + nomeTag + ' class="chat-topo-nome">' + esc(opts.nome || '') + '</' + nomeTag.split(' ')[0] + '><div class="chat-topo-sub">' + esc(opts.subtitulo || '') + '</div></div>');
     topo.appendChild(info);
@@ -315,7 +335,7 @@ html[data-tema="claro"] .chat-av{background:#fff1e6;}
         };
         const eu = m.remetente === lado;
         const linha = el('<div class="chat-linha' + (eu ? ' eu' : '') + (mesmoGrupo(ant, m) ? ' continua' : '') + (mesmoGrupo(m, prox) ? '' : ' ultima-do-grupo') + '"></div>');
-        if (!eu) linha.appendChild(el(avatarHtml(opts.fotoUrl, opts.nome, 28)));
+        if (!eu) { const avL = el(avatarHtml(opts.fotoUrl, opts.nome, 28)); linha.appendChild(avL); fotoClicavel(linha); }
         const horaEl = el('<span class="chat-hora">' + hora(m.created_at) + '</span>');
         const bolha = bolhaDe(m);
         if (eu) linha.append(horaEl, bolha); else linha.append(bolha, horaEl);
@@ -394,13 +414,7 @@ html[data-tema="claro"] .chat-av{background:#fff1e6;}
       });
     }
 
-    function abrirViewer(src) {
-      if (!src) return;
-      const v = el('<div class="chat-viewer"><img alt=""><button type="button" aria-label="Fechar">' + ICONES.fechar + '</button></div>');
-      v.querySelector('img').src = src;
-      v.addEventListener('click', function (e) { if (e.target === v || e.target.closest('button')) v.remove(); });
-      document.body.appendChild(v);
-    }
+    const abrirViewer = verFoto;
 
     // ----- dados -----
     function adicionar(m) {
@@ -622,5 +636,5 @@ html[data-tema="claro"] .chat-av{background:#fff1e6;}
     };
   }
 
-  return { montar: montar, avatarHtml: avatarHtml, esc: esc, rotuloDia: rotuloDia, hora: hora, chaveDia: chaveDia, injetarCss: injetarCss, ICONES: ICONES };
+  return { montar: montar, verFoto: verFoto, fotoClicavel: fotoClicavel, avatarHtml: avatarHtml, esc: esc, rotuloDia: rotuloDia, hora: hora, chaveDia: chaveDia, injetarCss: injetarCss, ICONES: ICONES };
 })();
