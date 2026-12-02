@@ -57,7 +57,11 @@ const ChatConversa = (function () {
     if (!src) return;
     injetarCss();
     const v = el('<div class="chat-viewer"><img alt=""><button type="button" aria-label="Fechar">' + ICONES.fechar + '</button></div>');
-    v.querySelector('img').src = src;
+    const imgV = v.querySelector('img');
+    // Foto de perfil: tenta a versão em alta (-hd.jpg); sem ela, a normal.
+    const hd = /\/fotos-perfil\/.+\.jpg(\?.*)?$/.test(src) && !/-hd\.jpg/.test(src) ? src.replace(/\.jpg(\?.*)?$/, '-hd.jpg$1') : '';
+    if (hd) { imgV.onerror = function () { imgV.onerror = null; imgV.src = src; }; imgV.src = hd; }
+    else imgV.src = src;
     v.addEventListener('click', function (e) { if (e.target === v || e.target.closest('button')) v.remove(); });
     const esc_ = function (e) { if (e.key === 'Escape') { v.remove(); document.removeEventListener('keydown', esc_); } };
     document.addEventListener('keydown', esc_);
