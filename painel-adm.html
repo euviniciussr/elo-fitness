@@ -128,6 +128,36 @@ tr:last-child td{border-bottom:none;}
 .funnel-fill{height:100%;background:#f97316;border-radius:6px;}
 .funnel-note{font-size:11.5px;color:var(--texto-4);margin-top:4px;}
 .msg{padding:40px;text-align:center;color:var(--texto-2);font-size:14px;}
+.nav-n{margin-left:auto;background:#f97316;color:#fff;font-size:10.5px;font-weight:800;border-radius:999px;padding:1px 7px;}
+.nav-n:empty{display:none;}
+.at-grupo{margin-top:14px;}
+.at-item{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--borda);flex-wrap:wrap;}
+.at-item:last-child{border-bottom:none;}
+.at-av{width:36px;height:36px;border-radius:50%;background:rgba(249,115,22,.15);color:#f97316;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex:none;}
+.at-info{flex:1;min-width:180px;}
+.at-nome{font-size:13.5px;font-weight:700;color:var(--texto);cursor:pointer;}
+.at-nome:hover{color:#f97316;}
+.at-det{font-size:12px;color:var(--texto-2);margin-top:2px;}
+.at-motivo{font-size:12px;font-weight:700;}
+.at-acoes{display:flex;gap:6px;flex-wrap:wrap;}
+.btn-wa{background:rgba(74,222,128,.12);border:1px solid rgba(74,222,128,.35);color:var(--status-verde);font-size:12px;font-weight:700;padding:5px 10px;border-radius:7px;white-space:nowrap;text-decoration:none;}
+.btn-wa.off{opacity:.45;pointer-events:none;}
+.cnt{font-size:11px;font-weight:800;color:var(--texto-4);margin-left:6px;}
+.ficha-ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;display:flex;justify-content:flex-end;}
+.ficha{width:min(560px,100%);height:100%;overflow-y:auto;background:var(--bg);border-left:1px solid var(--borda-forte);padding:22px 22px 60px;}
+.ficha-h{display:flex;align-items:flex-start;gap:12px;}
+.ficha-h .at-av{width:48px;height:48px;font-size:17px;}
+.ficha-nome{font-size:18px;font-weight:800;}
+.ficha-sub{font-size:12.5px;color:var(--texto-2);margin-top:3px;word-break:break-all;}
+.ficha-x{margin-left:auto;background:none;border:none;color:var(--texto-2);font-size:22px;line-height:1;padding:4px 8px;}
+.ficha .cards{grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px;}
+.ficha .card{padding:12px;}
+.ficha .card .val{font-size:18px;}
+.ficha h4{font-size:11.5px;font-weight:800;color:var(--texto-2);text-transform:uppercase;letter-spacing:.04em;margin:22px 0 8px;}
+.ficha-linha{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:7px 0;border-bottom:1px solid var(--borda);}
+.ficha-linha span:first-child{color:var(--texto-2);}
+.ficha-acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;}
+@media (max-width:560px){.ficha .cards{grid-template-columns:repeat(2,1fr);}}
 </style>
 </head>
 <body>
@@ -140,6 +170,7 @@ tr:last-child td{border-bottom:none;}
     </div>
     <div class="nav-group-label">Visão geral</div>
     <div class="nav-item" data-page="dashboard"><span class="dot"></span>Dashboard</div>
+    <div class="nav-item" data-page="atencao"><span class="dot"></span>Precisa de atenção<span class="nav-n" id="nav-atencao-n"></span></div>
     <div class="nav-item" data-page="receita"><span class="dot"></span>Receita</div>
     <div class="nav-item" data-page="usuarios"><span class="dot"></span>Usuários</div>
     <div class="nav-group-label">Crescimento</div>
@@ -264,7 +295,7 @@ async function carregarDados() {
     supabaseClient.from('trainers').select('id, nome, email, status_assinatura, plano_id, trial_termina_em, created_at, afiliado_id, afiliado_vinculado_em'),
     supabaseClient.from('planos_assinatura').select('id, nome, valor'),
     supabaseClient.from('assinatura_pagamentos').select('trainer_id, valor, status, data_pagamento'),
-    supabaseClient.from('clientes').select('id, trainer_id, status, created_at'),
+    supabaseClient.from('clientes').select('id, trainer_id, nome, status, created_at, auth_user_id'),
     supabaseClient.from('treinos').select('id, trainer_id, cliente_id'),
     supabaseClient.from('agendamentos').select('id, trainer_id'),
     supabaseClient.from('pagamentos').select('trainer_id, valor, data'),
@@ -278,6 +309,11 @@ async function carregarDados() {
     supabaseClient.from('compras_produto').select('id, produto_id, trainer_id, valor, status, tipo, pago_em, created_at'),
     supabaseClient.from('importacoes_treino').select('id, trainer_id, status, erro, created_at, cota_consumida_em'),
   ]);
+  // Ficha/atenção (migration 0075): sem ela o painel segue, só sem uso/último acesso.
+  const resumoRes = await supabaseClient.rpc('admin_resumo_trainers');
+  STATE.resumo = {};
+  (resumoRes.data || []).forEach(function (r) { STATE.resumo[r.trainer_id] = r; });
+  STATE.resumoOk = !resumoRes.error;
   STATE.errosNovos = [afRes, clqRes, comRes, prodRes, compRes, impRes].filter(function (r) { return r.error; }).map(function (r) { return r.error.message; });
 
   STATE.raw = {
@@ -316,6 +352,7 @@ function periodCutoff() {
 function render() {
   const titles = {
     dashboard: ['Dashboard', 'Financeiro, profissionais e alunos da plataforma, tudo em um lugar'],
+    atencao: ['Precisa de atenção', 'Personais que pedem uma ação sua agora — teste acabando, pagamento pendente, sumidos'],
     receita: ['Receita', 'Faturamento consolidado da plataforma, MRR e desempenho por plano'],
     usuarios: ['Usuários', 'Profissionais e alunos da plataforma'],
     afiliados: ['Afiliados', 'Parceiros, links rastreados e comissões a pagar'],
@@ -330,6 +367,9 @@ function render() {
   if (STATE.errosNovos && STATE.errosNovos.length) {
     app.appendChild(el('<div class="panel" style="margin:0 0 14px;border-color:#3a2418;"><b style="color:#f97316;">Parte dos dados não carregou.</b> <span style="font-size:12.5px;color:#9aa4b2;">Provavelmente falta aplicar as migrations 0068/0069 no banco. Detalhe: ' + esc(STATE.errosNovos[0]) + '</span></div>'));
   }
+  atualizarBadgeAtencao();
+  if (STATE.fichaId) renderFichaTrainer(STATE.fichaId);
+  if (STATE.page === 'atencao') return renderAtencao(app);
   if (STATE.page === 'dashboard') return renderDashboardOverview(app);
   if (STATE.page === 'receita') return renderReceita(app);
   if (STATE.page === 'usuarios') return renderUsuariosPage(app);
@@ -717,7 +757,9 @@ function renderGestaoAssinaturas(app, raw) {
     const vitalicio = t.status_assinatura === 'isento';
     const tr = el('<tr></tr>');
     tr.setAttribute('data-busca', ((t.nome || '') + ' ' + (t.email || '')).toLowerCase());
-    tr.appendChild(el('<td>' + esc(t.nome || '—') + '</td>'));
+    const tdNome = el('<td><span class="at-nome">' + esc(t.nome || '—') + '</span></td>');
+    tdNome.querySelector('.at-nome').addEventListener('click', function () { abrirFichaTrainer(t.id); });
+    tr.appendChild(tdNome);
     tr.appendChild(el('<td>' + esc(t.email) + '</td>'));
     const gratis = ehGratis(raw, t);
     tr.appendChild(el('<td><span class="' + (gratis ? 'badge badge-gratis' : badgeClass(t.status_assinatura)) + '">' + (vitalicio ? 'Vitalício' : gratis ? 'grátis' : esc(t.status_assinatura)) + '</span></td>'));
@@ -1215,6 +1257,249 @@ function renderOperacao(app) {
 
   STATE._csv = [['Data', 'Profissional', 'Status', 'Erro']].concat(raw.importacoes.map(function (i) { return [new Date(i.created_at).toLocaleString('pt-BR'), nome(i.trainer_id), i.status, i.erro || '']; }));
 }
+
+
+// ---------- Precisa de atenção + ficha do personal ----------
+
+function diasEntre(aISO, bDate) {
+  if (!aISO) return null;
+  const a = new Date(aISO.length === 10 ? aISO + 'T00:00:00' : aISO);
+  const b = bDate || new Date();
+  const a0 = new Date(a.getFullYear(), a.getMonth(), a.getDate());
+  const b0 = new Date(b.getFullYear(), b.getMonth(), b.getDate());
+  return Math.round((b0 - a0) / 86400000);
+}
+function quandoTexto(iso) {
+  const d = diasEntre(iso);
+  if (d == null) return 'nunca';
+  if (d <= 0) return 'hoje';
+  if (d === 1) return 'ontem';
+  if (d < 30) return 'há ' + d + ' dias';
+  const m = Math.round(d / 30);
+  return 'há ' + m + (m === 1 ? ' mês' : ' meses');
+}
+function iniciaisNome(n) {
+  const p = String(n || '?').trim().split(/\s+/);
+  return ((p[0] || '?')[0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase();
+}
+function primeiroNome(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
+function linkWhats(tel, msg) {
+  let d = String(tel || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.length <= 11) d = '55' + d;
+  return 'https://wa.me/' + d + '?text=' + encodeURIComponent(msg);
+}
+function resumoDe(t) { return (STATE.resumo && STATE.resumo[t.id]) || {}; }
+
+function listasAtencao(raw) {
+  const ativos = raw.trainers.filter(function (t) { return t.status_assinatura !== 'isento'; });
+  const trial = [], inad = [], sumidos = [], semAluno = [];
+  ativos.forEach(function (t) {
+    const r = resumoDe(t);
+    const nome = primeiroNome(t.nome);
+    if (t.status_assinatura === 'trial' && t.trial_termina_em) {
+      const falta = -diasEntre(t.trial_termina_em);
+      if (falta >= -7 && falta <= 3) {
+        trial.push({ t: t, ordem: falta,
+          motivo: falta < 0 ? 'Teste acabou há ' + (-falta) + (falta === -1 ? ' dia' : ' dias') : falta === 0 ? 'Teste acaba hoje' : 'Teste acaba em ' + falta + (falta === 1 ? ' dia' : ' dias'),
+          cor: falta <= 0 ? '#f87171' : '#facc15',
+          msg: 'Oi ' + nome + '! Aqui é da Elo Fitness. ' + (falta < 0 ? 'Seu período de teste terminou' : 'Seu período de teste termina ' + (falta === 0 ? 'hoje' : falta === 1 ? 'amanhã' : 'em ' + falta + ' dias')) + '. Ficou alguma dúvida? Posso te ajudar a continuar usando com seus alunos.' });
+      }
+    }
+    if (t.status_assinatura === 'inadimplente') {
+      inad.push({ t: t, ordem: 0, motivo: 'Pagamento não confirmado', cor: '#f97316',
+        msg: 'Oi ' + nome + '! Tudo bem? Aqui é da Elo Fitness. O pagamento da sua assinatura ainda não foi confirmado. Quer que eu te ajude a regularizar pra não perder o acesso?' });
+    }
+    if (STATE.resumoOk && ehPagante(raw, t)) {
+      const d = diasEntre(r.ultimo_acesso);
+      if (d == null || d > 7) {
+        sumidos.push({ t: t, ordem: -(d == null ? 9999 : d), motivo: 'Pagante sem entrar ' + (d == null ? 'desde o cadastro' : 'há ' + d + ' dias'), cor: '#f87171',
+          msg: 'Oi ' + nome + '! Aqui é da Elo Fitness. Faz uns dias que você não entra no app — está tudo certo? Se precisar de ajuda com alguma coisa, é só me chamar.' });
+      }
+    }
+    if (STATE.resumoOk && (t.status_assinatura === 'trial' || t.status_assinatura === 'ativo') && (r.alunos || 0) === 0) {
+      const desde = diasEntre(t.created_at);
+      if (desde != null && desde >= 2 && desde <= 60) {
+        semAluno.push({ t: t, ordem: desde, motivo: 'Cadastrou ' + quandoTexto(t.created_at) + ' e ainda não tem aluno', cor: '#60a5fa',
+          msg: 'Oi ' + nome + '! Aqui é da Elo Fitness. Vi que você criou sua conta — quer uma ajuda rápida pra cadastrar seu primeiro aluno e montar o treino dele?' });
+      }
+    }
+  });
+  const ord = function (a, b) { return a.ordem - b.ordem; };
+  return [
+    { chave: 'trial', titulo: 'Teste grátis acabando', sub: 'Vence em até 3 dias ou venceu nos últimos 7 — melhor hora pra converter', itens: trial.sort(ord) },
+    { chave: 'inad', titulo: 'Pagamento pendente', sub: 'Assinatura inadimplente — risco de perder o cliente', itens: inad },
+    { chave: 'sumidos', titulo: 'Pagantes sumidos', sub: 'Pagam mas não entram há mais de 7 dias — risco de cancelar', itens: sumidos.sort(ord) },
+    { chave: 'semAluno', titulo: 'Ainda sem aluno', sub: 'Criaram a conta e não cadastraram ninguém — precisam de um empurrão', itens: semAluno.sort(ord) },
+  ];
+}
+
+function atualizarBadgeAtencao() {
+  const n = document.getElementById('nav-atencao-n');
+  if (!n || !STATE.raw) return;
+  const total = listasAtencao(STATE.raw).reduce(function (s, g) { return s + g.itens.length; }, 0);
+  n.textContent = total ? String(total) : '';
+}
+
+function itemAtencao(x) {
+  const t = x.t;
+  const r = resumoDe(t);
+  const wa = linkWhats(r.telefone || t.telefone, x.msg);
+  const row = el('<div class="at-item">' +
+    '<div class="at-av">' + esc(iniciaisNome(t.nome)) + '</div>' +
+    '<div class="at-info"><div class="at-nome">' + esc(t.nome || t.email || '—') + '</div>' +
+    '<div class="at-motivo" style="color:' + x.cor + ';">' + esc(x.motivo) + '</div>' +
+    '<div class="at-det">' + esc(r.email || t.email || '') + (STATE.resumoOk ? ' · último acesso ' + esc(quandoTexto(r.ultimo_acesso)) + ' · ' + (r.alunos || 0) + ' aluno' + ((r.alunos || 0) === 1 ? '' : 's') : '') + '</div></div>' +
+    '<div class="at-acoes">' +
+      '<a class="btn-wa' + (wa ? '' : ' off') + '" target="_blank" rel="noopener" href="' + esc(wa || '#') + '" title="' + (wa ? 'Abre o WhatsApp com a mensagem pronta' : 'Sem telefone cadastrado') + '">WhatsApp</a>' +
+      ((r.email || t.email) ? '<a class="btn-mini" style="text-decoration:none;" href="mailto:' + esc(r.email || t.email) + '?subject=' + encodeURIComponent('Elo Fitness') + '&body=' + encodeURIComponent(x.msg) + '">E-mail</a>' : '') +
+      '<button class="btn-mini" data-ficha>Ver ficha</button>' +
+    '</div></div>');
+  row.querySelector('.at-nome').addEventListener('click', function () { abrirFichaTrainer(t.id); });
+  row.querySelector('[data-ficha]').addEventListener('click', function () { abrirFichaTrainer(t.id); });
+  return row;
+}
+
+function renderAtencao(app) {
+  const raw = STATE.raw;
+  const grupos = listasAtencao(raw);
+  const total = grupos.reduce(function (s, g) { return s + g.itens.length; }, 0);
+  app.appendChild(el('<div class="cards">' + grupos.map(function (g) {
+    return cardHTML(g.titulo, String(g.itens.length), false, null, g.itens.length > 0);
+  }).join('') + '</div>'));
+  if (!STATE.resumoOk) {
+    app.appendChild(el('<div class="panel" style="border-color:var(--borda-aviso);"><b style="color:#f97316;">Último acesso e uso ainda indisponíveis.</b> <span style="font-size:12.5px;color:var(--texto-2);">Aplique a migration 0075 no Supabase pra liberar "Pagantes sumidos" e "Ainda sem aluno".</span></div>'));
+  }
+  if (!total) {
+    app.appendChild(el('<div class="panel"><div class="empty-panel"><strong>Tudo em dia</strong>Nenhum personal precisando de ação agora.</div></div>'));
+    return;
+  }
+  grupos.forEach(function (g) {
+    if (!g.itens.length) return;
+    const panel = el('<div class="panel"><h3>' + esc(g.titulo) + '<span class="cnt">' + g.itens.length + '</span></h3><div class="panel-sub">' + esc(g.sub) + '</div></div>');
+    g.itens.forEach(function (x) { panel.appendChild(itemAtencao(x)); });
+    app.appendChild(panel);
+  });
+}
+
+function abrirFichaTrainer(id) {
+  STATE.fichaId = id;
+  renderFichaTrainer(id);
+}
+
+function fecharFicha() {
+  STATE.fichaId = null;
+  const ov = document.getElementById('ficha-ov');
+  if (ov) ov.remove();
+}
+
+function renderFichaTrainer(id) {
+  const raw = STATE.raw;
+  const t = raw.trainers.find(function (x) { return x.id === id; });
+  const velho = document.getElementById('ficha-ov');
+  const rolagem = velho ? velho.querySelector('.ficha').scrollTop : 0;
+  if (velho) velho.remove();
+  if (!t) { STATE.fichaId = null; return; }
+  const r = resumoDe(t);
+  const planosById = {};
+  raw.planos.forEach(function (p) { planosById[p.id] = p; });
+  const af = t.afiliado_id && raw.afiliados.find(function (a) { return a.id === t.afiliado_id; });
+  const vitalicio = t.status_assinatura === 'isento';
+  const gratis = ehGratis(raw, t);
+  const statusLabel = vitalicio ? 'Vitalício' : gratis ? 'grátis' : t.status_assinatura;
+  const statusCls = gratis ? 'badge badge-gratis' : badgeClass(t.status_assinatura);
+  const email = r.email || t.email || '';
+  const tel = r.telefone || t.telefone || '';
+  const fmtData = function (iso) { return iso ? new Date(iso.length === 10 ? iso + 'T00:00:00' : iso).toLocaleDateString('pt-BR') : '—'; };
+
+  const ov = el('<div class="ficha-ov" id="ficha-ov"><div class="ficha"></div></div>');
+  const f = ov.querySelector('.ficha');
+  f.appendChild(el('<div class="ficha-h"><div class="at-av">' + esc(iniciaisNome(t.nome)) + '</div>' +
+    '<div style="min-width:0;"><div class="ficha-nome">' + esc(t.nome || '—') + '</div>' +
+    '<div class="ficha-sub">' + esc(email) + (tel ? ' · ' + esc(tel) : '') + '</div>' +
+    '<div style="margin-top:8px;"><span class="' + statusCls + '">' + esc(statusLabel) + '</span></div></div>' +
+    '<button class="ficha-x" aria-label="Fechar">×</button></div>'));
+  f.querySelector('.ficha-x').addEventListener('click', fecharFicha);
+  ov.addEventListener('click', function (e) { if (e.target === ov) fecharFicha(); });
+
+  const msgGeral = 'Oi ' + primeiroNome(t.nome) + '! Aqui é da Elo Fitness.';
+  const wa = linkWhats(tel, msgGeral);
+  const acoesContato = el('<div class="ficha-acoes">' +
+    '<a class="btn-wa' + (wa ? '' : ' off') + '" target="_blank" rel="noopener" href="' + esc(wa || '#') + '">WhatsApp</a>' +
+    (email ? '<a class="btn-mini" style="text-decoration:none;" href="mailto:' + esc(email) + '">E-mail</a>' : '') +
+    '</div>');
+  f.appendChild(acoesContato);
+
+  if (STATE.resumoOk) {
+    f.appendChild(el('<div class="cards">' +
+      cardHTML('Último acesso', esc(quandoTexto(r.ultimo_acesso)), false, null, diasEntre(r.ultimo_acesso) == null || diasEntre(r.ultimo_acesso) > 7) +
+      cardHTML('Alunos', String(r.alunos || 0), false, (r.alunos_ativos || 0) + ' ativos · ' + (r.alunos_com_app || 0) + ' no app') +
+      cardHTML('Treinos feitos', String(r.treinos_feitos_30d || 0), false, 'pelos alunos · 30 dias') +
+      cardHTML('Treinos montados', String(r.treinos || 0)) +
+      cardHTML('Dietas', String(r.dietas || 0)) +
+      cardHTML('Última criação', esc(quandoTexto(r.ultima_atividade)), false, 'aluno, treino ou dieta') +
+    '</div>'));
+  }
+
+  f.appendChild(el('<h4>Assinatura</h4>'));
+  [
+    ['Status', statusLabel],
+    ['Plano', vitalicio ? '—' : (t.plano_id && planosById[t.plano_id] ? planosById[t.plano_id].nome + ' · ' + fmtBRL(valorPlano(raw, t)) : '—')],
+    ['Teste grátis até', vitalicio ? '—' : fmtData(t.trial_termina_em)],
+    ['Cadastro', fmtData(t.created_at) + ' (' + quandoTexto(t.created_at) + ')'],
+    ['Indicado por', af ? af.nome : '—'],
+  ].forEach(function (l) { f.appendChild(el('<div class="ficha-linha"><span>' + esc(l[0]) + '</span><span>' + esc(l[1]) + '</span></div>')); });
+
+  const acoes = el('<div class="ficha-acoes"></div>');
+  const selPlano = el('<select class="inp" style="width:auto;padding:6px 8px;font-size:12px;"><option value="">Trocar plano…</option></select>');
+  raw.planos.forEach(function (p) { selPlano.appendChild(el('<option value="' + p.id + '">' + esc(p.nome) + '</option>')); });
+  selPlano.addEventListener('change', function () {
+    const pid = selPlano.value; if (!pid) return;
+    if (!confirm('Trocar o plano de ' + (t.nome || 'esse profissional') + ' pra "' + (planosById[pid] ? planosById[pid].nome : '') + '"?')) { selPlano.value = ''; return; }
+    trocarPlano(t, pid);
+  });
+  acoes.appendChild(selPlano);
+  [7, 30].forEach(function (dias) {
+    const b = el('<button class="btn-mini">+' + dias + ' dias de teste</button>');
+    b.addEventListener('click', function () {
+      if (!confirm('Estender o teste de ' + (t.nome || 'esse profissional') + ' em ' + dias + ' dias?')) return;
+      estenderTrial(t, dias);
+    });
+    acoes.appendChild(b);
+  });
+  const bVit = el('<button class="btn-mini">' + (vitalicio ? 'Remover vitalício' : 'Tornar vitalício') + '</button>');
+  bVit.addEventListener('click', function () {
+    if (vitalicio) { if (confirm('Remover o acesso vitalício de ' + (t.nome || 'esse profissional') + '?')) removerVitalicio(t); }
+    else if (confirm('Dar acesso vitalício (grátis, sem cobrança) pra ' + (t.nome || 'esse profissional') + '?')) tornarVitalicio(t);
+  });
+  acoes.appendChild(bVit);
+  f.appendChild(acoes);
+
+  const pags = raw.assinaturaPagamentos.filter(function (p) { return p.trainer_id === t.id; })
+    .sort(function (a, b) { return String(b.data_pagamento || '').localeCompare(String(a.data_pagamento || '')); });
+  f.appendChild(el('<h4>Pagamentos da assinatura' + (pags.length ? ' <span class="cnt">' + pags.length + '</span>' : '') + '</h4>'));
+  if (!pags.length) f.appendChild(el('<div class="at-det">Nenhum pagamento registrado.</div>'));
+  const STATUS_PAG = { CONFIRMED: ['pago', 'ativo'], RECEIVED: ['pago', 'ativo'], RECEIVED_IN_CASH: ['pago', 'ativo'], OVERDUE: ['atrasado', 'inadimplente'], PENDING: ['pendente', 'trial'], REFUNDED: ['estornado', 'cancelado'] };
+  pags.slice(0, 12).forEach(function (p) {
+    const st = STATUS_PAG[p.status] || [String(p.status || '—').toLowerCase(), 'cancelado'];
+    f.appendChild(el('<div class="ficha-linha"><span>' + esc(fmtData(p.data_pagamento)) + '</span><span>' + fmtBRL(Number(p.valor) || 0) + ' · <span class="' + badgeClass(st[1]) + '">' + esc(st[0]) + '</span></span></div>'));
+  });
+
+  const alunos = raw.clientes.filter(function (c) { return c.trainer_id === t.id; })
+    .sort(function (a, b) { return String(b.created_at || '').localeCompare(String(a.created_at || '')); });
+  f.appendChild(el('<h4>Alunos' + (alunos.length ? ' <span class="cnt">' + alunos.length + '</span>' : '') + '</h4>'));
+  if (!alunos.length) f.appendChild(el('<div class="at-det">Nenhum aluno cadastrado ainda.</div>'));
+  alunos.slice(0, 40).forEach(function (c) {
+    f.appendChild(el('<div class="ficha-linha"><span style="color:var(--texto);">' + esc(c.nome || '—') + '</span><span style="font-size:12px;color:var(--texto-2);">' +
+      (c.auth_user_id ? 'usa o app · ' : 'sem app · ') + esc(c.status || '') + ' · desde ' + esc(fmtData(c.created_at)) + '</span></div>'));
+  });
+  if (alunos.length > 40) f.appendChild(el('<div class="at-det" style="margin-top:6px;">+ ' + (alunos.length - 40) + ' alunos</div>'));
+
+  document.body.appendChild(ov);
+  f.scrollTop = rolagem;
+}
+
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && STATE.fichaId) fecharFicha(); });
 
 function cardHTML(label, val, highlight, delta, warn) {
   return '<div class="card' + (warn ? ' warn' : (highlight ? ' highlight' : '')) + '">' +

@@ -52,8 +52,19 @@ async function bloquearAcessoForaDoPerfil(userId) {
     window.location.replace('app-aluno.html');
     return true;
   }
-  if (trainer) vincularAfiliadoPendente();
+  if (trainer) { vincularAfiliadoPendente(); registrarAcessoTrainer(); }
   return false;
+}
+
+// Último acesso do personal (painel ADM, migration 0075). O servidor só
+// grava 1x por hora; aqui evita até a chamada repetida a cada página.
+function registrarAcessoTrainer() {
+  try {
+    const ult = Number(localStorage.getItem('elo_ultimo_acesso_reg') || 0);
+    if (Date.now() - ult < 60 * 60 * 1000) return;
+    localStorage.setItem('elo_ultimo_acesso_reg', String(Date.now()));
+  } catch (e) {}
+  supabaseClient.rpc('registrar_acesso_trainer').then(function () {}, function () {});
 }
 
 // Link de afiliado (/r/<codigo>, indicacao.html) guarda o código neste
