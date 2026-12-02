@@ -20,14 +20,23 @@ Deno.serve(async (req) => {
     let atualizados = 0;
 
     const { data: compras } = await svc.from("compras_produto")
-      .select("id, asaas_payment_id").eq("status", "pago").is("valor_liquido", null).limit(50);
+      .select("id, asaas_payment_id, asaas_checkout_id").eq("status", "pago").is("valor_liquido", null).limit(50);
     for (const c of compras || []) {
       try {
         let pag: any = null;
         if (c.asaas_payment_id) pag = await asaasFetch(`/payments/${c.asaas_payment_id}`);
         else {
-          const lista = await asaasFetch(`/payments?externalReference=${encodeURIComponent("elofitness-produto:" + c.id)}`);
-          pag = (lista.data || []).find((p: any) => ["CONFIRMED", "RECEIVED", "RECEIVED_IN_CASH"].includes(p.status)) || null;
+          // Pago pelo Checkout (CHECKOUT_PAID) não traz o id do pagamento:
+          // busca pela sessão do checkout; senão pelo externalReference.
+          const pago = (p: any) => ["CONFIRMED", "RECEIVED", "RECEIVED_IN_CASH"].includes(p.status);
+          if (c.asaas_checkout_id) {
+            const porCheckout = await asaasFetch(`/payments?checkoutSession=${encodeURIComponent(c.asaas_checkout_id)}`);
+            pag = (porCheckout.data || []).find(pago) || null;
+          }
+          if (!pag) {
+            const porRef = await asaasFetch(`/payments?externalReference=${encodeURIComponent("elofitness-produto:" + c.id)}`);
+            pag = (porRef.data || []).find(pago) || null;
+          }
         }
         if (pag && pag.netValue != null) {
           await svc.from("compras_produto").update({ valor_liquido: pag.netValue, asaas_payment_id: c.asaas_payment_id || pag.id }).eq("id", c.id);
