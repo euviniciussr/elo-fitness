@@ -24,6 +24,7 @@
 <script src="js/avaliacao-pdf.js"></script>
 <script src="js/fotos-evolucao.js?v=4"></script>
 <script src="js/foto-perfil.js?v=2"></script>
+<script src="js/card-treino.js?v=1"></script>
 <script src="assets/app-aluno/64d5e401-7786-420f-9671-63290da489fe.js"></script>
 </head>
 <body>
@@ -653,6 +654,7 @@ aside + * table{display:block!important;overflow-x:auto!important}
                       <div style="font-size:11.5px;color:#9aa4b2;">às {{ dv.finalizadoHorario }}</div>
                     </div>
                   </div>
+                  <button type="button" sc-camel-on-click="{{ dv.onCompartilhar }}" style="margin-top:10px;width:100%;display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,#f97316,#ea580c);border:none;color:#fff;font-family:inherit;font-size:13.5px;font-weight:800;padding:13px;border-radius:12px;cursor:pointer;letter-spacing:.02em;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>COMPARTILHAR TREINO</button>
                   <sc-if value="{{ dv.temFotoLocal }}" hint-placeholder-val="{{ false }}">
                     <div style="margin-top:10px;display:flex;align-items:center;gap:10px;">
                       <img src="{{ dv.fotoTreinoPreview }}" style="width:44px;height:44px;border-radius:8px;object-fit:cover;border:1px solid #1a2130;">
@@ -1711,7 +1713,7 @@ class Component extends DCLogic {
         { onConflict: 'treino_exercicio_id,data' }
       );
     }
-    await this.onFinalizarTreinoEspecifico(treinoHoje.id);
+    if (await this.onFinalizarTreinoEspecifico(treinoHoje.id)) this.onCompartilharTreino(treinoHoje.id);
   }
 
   // Marca/desmarca um único exercício como realizado (persistido por dia —
@@ -1859,10 +1861,65 @@ class Component extends DCLogic {
     const hojeStr = dataLocalStr();
     const { error } = await supabaseClient.from('treino_execucoes')
       .upsert({ cliente_id: this.state.clienteId, trainer_id: this.state.trainerId, treino_id: treinoId, data: hojeStr }, { onConflict: 'cliente_id,treino_id,data' });
-    if (error) { alert('Não foi possível finalizar o treino: ' + error.message); return; }
+    if (error) { alert('Não foi possível finalizar o treino: ' + error.message); return false; }
     const desde90 = new Date(); desde90.setDate(desde90.getDate() - 90);
     const { data: execucoes } = await supabaseClient.from('treino_execucoes').select('*').eq('cliente_id', this.state.clienteId).gte('data', dataLocalStr(desde90));
     this.setState({ execucoes: execucoes || [] });
+    return true;
+  }
+
+  // Card de story do treino do dia (js/card-treino.js). Tempo de treino =
+  // da 1ª série/exercício marcado hoje até a finalização (created_at).
+  async onCompartilharTreino(treinoId) {
+    if (typeof CardTreino === 'undefined') return;
+    const hoje = dataLocalStr();
+    const tr = this.state.treinosPlano.find(t => t.id === treinoId) || {};
+    const itens = this.state.exerciciosDoTreino.filter(te => te.treino_id === treinoId);
+    const ids = itens.map(te => te.id);
+    const exec = this.state.execucoes.find(ex => ex.treino_id === treinoId && ex.data === hoje);
+    let series = 0, volumeKg = 0, exercicios = 0;
+    itens.forEach(te => {
+      const linhas = expandirSeriesLinhas((te.series || '').split('\n').map(s => s.trim()).filter(Boolean));
+      let feitasEx = 0;
+      linhas.forEach((linha, si) => {
+        const key = te.id + '_' + si;
+        if (!this.state.seriesFeitas[key]) return;
+        feitasEx++;
+        const carga = parseFloat(String(this.state.cargasSalvas[key] != null ? this.state.cargasSalvas[key] : (te.carga || '')).replace(',', '.').replace(/[^\d.]/g, ' ').trim().split(/\s+/)[0]);
+        const reps = parseInt((String(linha).match(/\d+/) || [])[0], 10);
+        if (carga > 0 && carga < 1000 && reps > 0 && reps <= 100) volumeKg += carga * reps;
+      });
+      series += feitasEx;
+      if (feitasEx > 0 || this.state.exerciciosFeitos[te.id]) exercicios++;
+    });
+    let duracaoSeg = 0;
+    if (ids.length) {
+      const [{ data: s1 }, { data: s2 }] = await Promise.all([
+        supabaseClient.from('treino_serie_execucoes').select('created_at').in('treino_exercicio_id', ids).eq('data', hoje).order('created_at', { ascending: true }).limit(1),
+        supabaseClient.from('treino_exercicio_execucoes').select('created_at').in('treino_exercicio_id', ids).eq('data', hoje).order('created_at', { ascending: true }).limit(1)
+      ]);
+      const inicios = [s1 && s1[0], s2 && s2[0]].filter(Boolean).map(r => new Date(r.created_at).getTime());
+      if (inicios.length) {
+        const fim = exec ? new Date(exec.created_at).getTime() : Date.now();
+        const seg = Math.round((fim - Math.min(...inicios)) / 1000);
+        if (seg >= 120 && seg <= 5 * 3600) duracaoSeg = seg;
+      }
+    }
+    const mesAtual = hoje.slice(0, 7);
+    const treinosMes = new Set(this.state.execucoes.filter(ex => String(ex.data).slice(0, 7) === mesAtual).map(ex => ex.data)).size;
+    let fotoUrl = this.state.fotoTreinoPreview[treinoId] || '';
+    if (!fotoUrl && exec && exec.foto_url) {
+      const { data: sig } = await supabaseClient.storage.from('fotos-evolucao').createSignedUrl(exec.foto_url, 3600);
+      fotoUrl = (sig && sig.signedUrl) || '';
+    }
+    const contagem = {};
+    itens.forEach(te => { const c = (te.exercicios || {}).categoria; if (c) contagem[c] = (contagem[c] || 0) + 1; });
+    const grupos = Object.keys(contagem).sort((a, b) => contagem[b] - contagem[a]).slice(0, 2);
+    CardTreino.abrir({
+      titulo: tr.nome || 'Treino', subtitulo: grupos.join(' e '),
+      aluno: this.state.alunoNomeCompleto || this.state.alunoNome || '',
+      data: new Date(), duracaoSeg, exercicios: exercicios || itens.length, series, volumeKg, treinosMes, fotoUrl
+    });
   }
 
   // Foto opcional anexada ao finalizar o treino do dia (não bloqueia a
@@ -2554,7 +2611,8 @@ class Component extends DCLogic {
         jaFinalizadoHoje: !!execHoje,
         aindaNaoFinalizadoHoje: !execHoje,
         finalizadoHorario: execHoje ? new Date(execHoje.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '',
-        onFinalizarTreino: () => this.onFinalizarTreinoEspecifico(dv.id),
+        onFinalizarTreino: async () => { if (await this.onFinalizarTreinoEspecifico(dv.id)) this.onCompartilharTreino(dv.id); },
+        onCompartilhar: () => this.onCompartilharTreino(dv.id),
         temFotoLocal: !!this.state.fotoTreinoPreview[dv.id],
         temFotoSemPreview: !this.state.fotoTreinoPreview[dv.id] && !!(execHoje && execHoje.foto_url),
         semFoto: !this.state.fotoTreinoPreview[dv.id] && !(execHoje && execHoje.foto_url),
