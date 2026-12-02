@@ -993,8 +993,8 @@ function renderAfiliados(app) {
       tdLink.appendChild(bc);
       tr.appendChild(tdLink);
       tr.appendChild(el('<td>' + Number(a.comissao_pct).toString().replace('.', ',') + '%<div style="font-size:11px;color:var(--texto-4);">' + (a.comissao_meses ? 'por ' + a.comissao_meses + ' mês(es)' : 'recorrente') + '</div></td>'));
-      tr.appendChild(el('<td>' + s.cliques + '</td><td>' + s.indicados + '</td><td>' + s.pagantes + '</td>'));
-      tr.appendChild(el('<td>' + fmtBRL(s.aPagar) + '</td><td>' + fmtBRL(s.pago) + '</td>'));
+      // Uma célula por el(): el() devolve só o 1º elemento do HTML.
+      [s.cliques, s.indicados, s.pagantes, fmtBRL(s.aPagar), fmtBRL(s.pago)].forEach(function (v) { tr.appendChild(el('<td>' + v + '</td>')); });
       tr.appendChild(el('<td><span class="badge ' + (a.ativo ? 'badge-ativo' : 'badge-inativo') + '">' + (a.ativo ? 'ativo' : 'inativo') + '</span></td>'));
       const tdA = el('<td style="white-space:nowrap;"></td>');
       const be = el('<button class="btn-mini">Editar</button>');
