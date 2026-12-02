@@ -931,16 +931,17 @@ class Component extends DCLogic {
       const execs = execByCliente[clienteId] || new Set();
       const allExecIsos = Array.from(execs).sort();
       const diasSemUltimo = allExecIsos.length ? Math.round((hojeMeiaNoite - new Date(allExecIsos[allExecIsos.length - 1] + 'T00:00:00')) / 86400000) : null;
-      if (!scheduledDow.size) return { pct: null, diasSemUltimo };
-      let scheduledCount = 0, doneCount = 0;
+      if (!treinos.length) return { pct: null, diasSemUltimo };
+      // Meta da semana: dias marcados nos treinos; sem dias marcados, uma
+      // sessão por ficha habilitada (A/B/C = 3x). Conta qualquer dia em que
+      // o aluno treinou nos últimos 7 dias, mesmo fora do dia previsto.
+      const metaSemana = scheduledDow.size || Math.min(6, treinos.length);
+      let doneCount = 0;
       for (let i = 0; i < 7; i++) {
         const d = new Date(hojeMeiaNoite); d.setDate(d.getDate() - i);
-        if (scheduledDow.has(d.getDay())) {
-          scheduledCount++;
-          if (execs.has(isoOf(d))) doneCount++;
-        }
+        if (execs.has(isoOf(d))) doneCount++;
       }
-      return { pct: scheduledCount ? Math.round(doneCount / scheduledCount * 100) : null, diasSemUltimo };
+      return { pct: Math.min(100, Math.round(doneCount / metaSemana * 100)), diasSemUltimo };
     };
     const clientesAtivos = this.state.clientes.filter(c => c.status === 'ativo');
     const clientesInativos = this.state.clientes.filter(c => c.status !== 'ativo');
@@ -1023,7 +1024,7 @@ class Component extends DCLogic {
           plano: c.plano || '—',
           ...anamneseBadge(c),
           aderenciaW: (ad.pct == null ? 0 : ad.pct) + '%', aderenciaColor: cor, aderencia: ad.pct == null ? '—' : ad.pct + '%',
-          ultimo: ad.diasSemUltimo == null ? 'nunca' : ad.diasSemUltimo === 0 ? 'hoje' : 'há ' + ad.diasSemUltimo + ' dias',
+          ultimo: ad.diasSemUltimo == null ? 'nunca' : ad.diasSemUltimo === 0 ? 'hoje' : ad.diasSemUltimo === 1 ? 'ontem' : 'há ' + ad.diasSemUltimo + ' dias',
           ultimoColor: (ad.diasSemUltimo != null && ad.diasSemUltimo > 7) ? '#f87171' : '#9aa4b2',
           vencimento: c.plano_data_expiracao ? new Date(c.plano_data_expiracao + 'T00:00:00').toLocaleDateString('pt-BR') : '—',
           onClick: () => this.abrirAluno(c.id, c.nome)
