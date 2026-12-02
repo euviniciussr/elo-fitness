@@ -60,6 +60,14 @@ const ChatConversa = (function () {
     const imgV = v.querySelector('img');
     // Foto de perfil: tenta a versão em alta (-hd.jpg); sem ela, a normal.
     const hd = /\/fotos-perfil\/.+\.jpg(\?.*)?$/.test(src) && !/-hd\.jpg/.test(src) ? src.replace(/\.jpg(\?.*)?$/, '-hd.jpg$1') : '';
+    // Foto pequena (perfil antigo, 512px) não é esticada além de ~1,3x do
+    // tamanho real — esticar é o que deixava ela borrada/"tremida".
+    imgV.onload = function () {
+      if (imgV.naturalHeight && imgV.naturalHeight < 900) {
+        imgV.style.maxHeight = Math.round(imgV.naturalHeight * 1.3) + 'px';
+        imgV.style.maxWidth = Math.round(imgV.naturalWidth * 1.3) + 'px';
+      }
+    };
     if (hd) { imgV.onerror = function () { imgV.onerror = null; imgV.src = src; }; imgV.src = hd; }
     else imgV.src = src;
     v.addEventListener('click', function (e) { if (e.target === v || e.target.closest('button')) v.remove(); });
