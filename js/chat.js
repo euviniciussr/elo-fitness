@@ -115,7 +115,7 @@ html[data-tema="claro"] .chat-av{background:#fff1e6;}
 .chat-linha.eu .chat-bolha.midia{background:transparent;}
 .chat-bolha.midia img{display:block;max-width:260px;max-height:320px;width:auto;border-radius:17px;cursor:zoom-in;background:var(--ch-outro);min-width:120px;min-height:90px;object-fit:cover;}
 .chat-hora{font-size:10.5px;color:var(--ch-texto3);margin:0 4px;white-space:nowrap;opacity:0;transition:opacity .15s;}
-.chat-linha:hover .chat-hora{opacity:1;}
+.chat-linha:hover .chat-hora,.chat-linha.mostra-hora .chat-hora{opacity:1;}
 .chat-visto{align-self:flex-end;font-size:11px;color:var(--ch-texto3);margin:-4px 4px 6px;}
 .chat-audio{display:flex;align-items:center;gap:10px;min-width:190px;}
 .chat-audio button{width:32px;height:32px;border-radius:50%;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;background:rgba(255,255,255,.25);color:#fff;}
@@ -299,12 +299,15 @@ html[data-tema="claro"] .chat-av{background:#fff1e6;}
       const ultimaMinha = [...mensagens].reverse().find(function (m) { return m.remetente === lado; });
 
       mensagens.forEach(function (m, i) {
+        // Igual Instagram: dia + horário centralizados no começo de cada
+        // bloco de conversa (novo dia ou 30+ min sem mensagem).
         const dia = chaveDia(m.created_at);
-        if (dia !== diaAnterior) {
-          lista.appendChild(el('<div class="chat-dia">' + esc(rotuloDia(m.created_at)) + '</div>'));
+        const ant = mensagens[i - 1];
+        if (dia !== diaAnterior || (ant && new Date(m.created_at) - new Date(ant.created_at) >= 30 * 60000)) {
+          const rot = dia === chaveDia(new Date().toISOString()) ? 'Hoje' : rotuloDia(m.created_at);
+          lista.appendChild(el('<div class="chat-dia">' + esc(rot + ' ' + hora(m.created_at)) + '</div>'));
           diaAnterior = dia;
         }
-        const ant = mensagens[i - 1];
         const prox = mensagens[i + 1];
         const mesmoGrupo = function (a, b) {
           return a && b && a.remetente === b.remetente && chaveDia(a.created_at) === chaveDia(b.created_at)
@@ -316,11 +319,12 @@ html[data-tema="claro"] .chat-av{background:#fff1e6;}
         const horaEl = el('<span class="chat-hora">' + hora(m.created_at) + '</span>');
         const bolha = bolhaDe(m);
         if (eu) linha.append(horaEl, bolha); else linha.append(bolha, horaEl);
+        linha.addEventListener('click', function (ev) { if (ev.target.closest('a,button,img,audio')) return; linha.classList.toggle('mostra-hora'); });
         lista.appendChild(linha);
         if (eu && ultimaMinha && m.id === ultimaMinha.id) {
           if (m.id === ultimaMinhaLida && m.lida_em) lista.appendChild(el('<div class="chat-visto">Visto ' + (chaveDia(m.lida_em) === chaveDia(new Date().toISOString()) ? 'às ' + hora(m.lida_em) : rotuloDia(m.lida_em).toLowerCase()) + '</div>'));
           else if (m.id === ultimaMinhaLida) lista.appendChild(el('<div class="chat-visto">Visto</div>'));
-          else lista.appendChild(el('<div class="chat-visto">Enviada</div>'));
+          else lista.appendChild(el('<div class="chat-visto">Enviado</div>'));
         }
       });
       if (enviando > 0) lista.appendChild(el('<div class="chat-enviando">Enviando…</div>'));
