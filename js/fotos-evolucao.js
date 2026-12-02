@@ -205,7 +205,16 @@ function abrirVisualizadorFoto(foto, nomeAluno) {
   const img = ov.querySelector('[data-el="img"]');
   const nivel = ov.querySelector('[data-el="nivel"]');
   const status = ov.querySelector('[data-el="status"]');
-  img.src = foto.url;
+  // Abre na hora com a miniatura e troca pelo original (qualidade total)
+  // assim que ele termina de baixar.
+  if (foto.thumb) {
+    img.src = foto.thumb;
+    const original = new Image();
+    original.onload = () => { img.src = foto.url; };
+    original.src = foto.url;
+  } else {
+    img.src = foto.url;
+  }
 
   let escala = 1, tx = 0, ty = 0;
   const MIN = 1, MAX = 8;
@@ -397,11 +406,11 @@ async function baixarComparacao(antes, depois, nomeAluno, dataISO) {
 // (<cliente_id>/mini/<arquivo>.jpg, mesmo bucket e mesmas policies) e o
 // original só abre no visualizador/download. Foto antiga sem miniatura ganha
 // uma na primeira vez que alguém a vê.
-const FOTO_MINI_LADO = 560;
+const FOTO_MINI_LADO = 1080; // nítida em tela retina na grade, ~100KB
 
 function fotoMiniPath(path) {
   const i = path.indexOf('/');
-  return path.slice(0, i) + '/mini/' + path.slice(i + 1).replace(/\.[^./]+$/, '') + '.jpg';
+  return path.slice(0, i) + '/mini-hd/' + path.slice(i + 1).replace(/\.[^./]+$/, '') + '.jpg';
 }
 
 async function fotoGerarMiniatura(src) {
@@ -411,8 +420,10 @@ async function fotoGerarMiniatura(src) {
   const k = Math.min(1, FOTO_MINI_LADO / Math.max(w, h));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
-  canvas.getContext('2d').drawImage(fonte, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('falha')), 'image/jpeg', 0.8));
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(fonte, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('falha')), 'image/jpeg', 0.86));
 }
 
 // Nunca quebra o fluxo: sem miniatura, a grade usa o original.
