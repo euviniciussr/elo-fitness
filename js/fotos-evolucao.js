@@ -163,6 +163,7 @@ async function fotoEnviarAngulos(clienteId, trainerId, arquivosPorAngulo, tipo) 
       const { error } = await supabaseClient.storage.from('fotos-evolucao').upload(path, it.file, { contentType: it.file.type || undefined });
       if (error) throw error;
       paths.push(path);
+      await fotoSubirMiniatura(path, it.file);
     }
     const { data, error } = await supabaseClient.from('fotos_evolucao').insert(itens.map((it, i) => ({
       cliente_id: clienteId, trainer_id: trainerId, url: paths[i], tipo: tipo || 'evolucao', angulo: it.angulo, enviado_por_aluno: true
@@ -171,7 +172,7 @@ async function fotoEnviarAngulos(clienteId, trainerId, arquivosPorAngulo, tipo) 
     return data || [];
   } catch (err) {
     // não deixa arquivo órfão no Storage se o registro não foi criado
-    if (paths.length) await supabaseClient.storage.from('fotos-evolucao').remove(paths);
+    if (paths.length) await supabaseClient.storage.from('fotos-evolucao').remove(paths.concat(paths.map(fotoMiniPath)));
     throw err;
   }
 }
@@ -389,4 +390,68 @@ async function baixarComparacao(antes, depois, nomeAluno, dataISO) {
   const blob = await gerarImagemComparacao(antes, depois, nomeAluno);
   const d = fotoDataBR(dataISO || new Date().toISOString().slice(0, 10)).replace(/\//g, '-');
   await fotoSalvarImagem(blob, fotoNomeSeguro(nomeAluno) + '_Comparacao_' + d + '.jpg');
+}
+
+// ---------- Miniaturas ----------
+// As fotos chegam da câmera com vários MB; a grade mostra uma miniatura leve
+// (<cliente_id>/mini/<arquivo>.jpg, mesmo bucket e mesmas policies) e o
+// original só abre no visualizador/download. Foto antiga sem miniatura ganha
+// uma na primeira vez que alguém a vê.
+const FOTO_MINI_LADO = 560;
+
+function fotoMiniPath(path) {
+  const i = path.indexOf('/');
+  return path.slice(0, i) + '/mini/' + path.slice(i + 1).replace(/\.[^./]+$/, '') + '.jpg';
+}
+
+async function fotoGerarMiniatura(src) {
+  const fonte = (src instanceof Blob) ? await createImageBitmap(src) : src;
+  const w = fonte.naturalWidth || fonte.width, h = fonte.naturalHeight || fonte.height;
+  if (!w || !h) throw new Error('imagem vazia');
+  const k = Math.min(1, FOTO_MINI_LADO / Math.max(w, h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
+  canvas.getContext('2d').drawImage(fonte, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('falha')), 'image/jpeg', 0.8));
+}
+
+// Nunca quebra o fluxo: sem miniatura, a grade usa o original.
+async function fotoSubirMiniatura(path, src) {
+  try {
+    const blob = await fotoGerarMiniatura(src);
+    await supabaseClient.storage.from('fotos-evolucao').upload(fotoMiniPath(path), blob, { contentType: 'image/jpeg', upsert: true });
+  } catch (e) { /* formato que o navegador não decodifica (ex.: HEIC no PC) */ }
+}
+
+// Linhas de fotos_evolucao -> { ...f, path, url (original), thumb (miniatura ou '') }.
+async function fotoAssinarComMiniaturas(fotos) {
+  if (!fotos || !fotos.length) return [];
+  const st = supabaseClient.storage.from('fotos-evolucao');
+  const validade = 60 * 60 * 24 * 7;
+  const [orig, mini] = await Promise.all([
+    st.createSignedUrls(fotos.map(f => f.url), validade),
+    st.createSignedUrls(fotos.map(f => fotoMiniPath(f.url)), validade)
+  ]);
+  return fotos.map((f, i) => {
+    const o = orig.data && orig.data[i];
+    const m = mini.data && mini.data[i];
+    return { ...f, path: f.url, url: (o && o.signedUrl) || '', thumb: (m && !m.error && m.signedUrl) || '' };
+  });
+}
+
+// <img> da grade: usa a miniatura; se ainda não existe, carrega o original
+// (com CORS, pra poder desenhar no canvas) e gera a miniatura em segundo plano.
+function fotoImgGrade(img, f) {
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  if (f.thumb) {
+    img.onerror = () => { img.onerror = null; img.src = f.url; };
+    img.src = f.thumb;
+    return;
+  }
+  if (!f.url || !f.path) { img.src = f.url || ''; return; }
+  img.crossOrigin = 'anonymous';
+  img.onload = () => { img.onload = null; fotoSubirMiniatura(f.path, img); };
+  img.onerror = () => { img.onerror = null; img.onload = null; img.removeAttribute('crossorigin'); img.src = f.url; };
+  img.src = f.url;
 }

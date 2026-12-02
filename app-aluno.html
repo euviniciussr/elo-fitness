@@ -22,7 +22,7 @@
 <script src="js/avaliacao-charts.js"></script>
 <script src="js/evolucao-treino.js"></script>
 <script src="js/avaliacao-pdf.js"></script>
-<script src="js/fotos-evolucao.js"></script>
+<script src="js/fotos-evolucao.js?v=2"></script>
 <script src="js/foto-perfil.js"></script>
 <script src="assets/app-aluno/64d5e401-7786-420f-9671-63290da489fe.js"></script>
 </head>
@@ -905,7 +905,7 @@ aside + * table{display:block!important;overflow-x:auto!important}
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;">
               <sc-for list="{{ grupo.fotos }}" as="f" hint-placeholder-count="4">
                 <div style="position:relative;">
-                  <img src="{{ f.url }}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;border:1px solid #1e2633;">
+                  <img loading="lazy" src="{{ f.mini }}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;border:1px solid #1e2633;">
                   <sc-if value="{{ f.temAngulo }}" hint-placeholder-val="{{ false }}">
                     <div style="position:absolute;left:6px;bottom:6px;background:rgba(10,13,19,.8);color:#e5e9f0;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;padding:3px 7px;border-radius:6px;">{{ f.anguloLabel }}</div>
                   </sc-if>
@@ -927,7 +927,7 @@ aside + * table{display:block!important;overflow-x:auto!important}
                   <div style="font-size:10.5px;font-weight:800;color:#3b82f6;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px;">Antes{{ c.dataAntesLabel }}</div>
                   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:6px;">
                     <sc-for list="{{ c.fotosAntes }}" as="f" hint-placeholder-count="1">
-                      <img src="{{ f.url }}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;border:1px solid #1e2633;">
+                      <img loading="lazy" src="{{ f.mini }}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;border:1px solid #1e2633;">
                     </sc-for>
                   </div>
                 </div>
@@ -935,7 +935,7 @@ aside + * table{display:block!important;overflow-x:auto!important}
                   <div style="font-size:10.5px;font-weight:800;color:#4ade80;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px;">Depois{{ c.dataDepoisLabel }}</div>
                   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:6px;">
                     <sc-for list="{{ c.fotosDepois }}" as="f" hint-placeholder-count="1">
-                      <img src="{{ f.url }}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;border:1px solid #1e2633;">
+                      <img loading="lazy" src="{{ f.mini }}" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;border:1px solid #1e2633;">
                     </sc-for>
                   </div>
                 </div>
@@ -1507,8 +1507,7 @@ class Component extends DCLogic {
 
   async resolveFotoUrls(fotos) {
     if (!fotos || !fotos.length) return [];
-    const { data: signed } = await supabaseClient.storage.from('fotos-evolucao').createSignedUrls(fotos.map(f => f.url), 60 * 60 * 24 * 7);
-    return fotos.map((f, i) => ({ ...f, path: f.url, url: (signed && signed[i] && signed[i].signedUrl) || '' }));
+    return (await fotoAssinarComMiniaturas(fotos)).map(f => ({ ...f, mini: f.thumb || f.url }));
   }
 
   // Retorna true se o acesso foi bloqueado (redirecionou pra anamnese) —
@@ -1997,7 +1996,7 @@ class Component extends DCLogic {
     if (!confirm('Excluir esta foto? Essa ação não poderá ser desfeita.')) return;
     const { error } = await supabaseClient.from('fotos_evolucao').delete().eq('id', foto.id);
     if (error) { alert('Não foi possível excluir a foto: ' + error.message); return; }
-    if (foto.path) await supabaseClient.storage.from('fotos-evolucao').remove([foto.path]);
+    if (foto.path) await supabaseClient.storage.from('fotos-evolucao').remove([foto.path, fotoMiniPath(foto.path)]);
     this.setState({ fotosEvolucao: this.state.fotosEvolucao.filter(f => f.id !== foto.id) });
   }
 
@@ -2238,7 +2237,7 @@ class Component extends DCLogic {
     const fotosPorData = Object.keys(fotosPorDataMap).sort((a, b) => b.localeCompare(a)).map(d => ({
       dataLabel: new Date(d + 'T00:00:00').toLocaleDateString('pt-BR'),
       fotos: ordenarFotosPorAngulo(fotosPorDataMap[d]).map(f => ({
-        url: f.url,
+        url: f.url, mini: f.mini || f.url,
         temAngulo: !!f.angulo, anguloLabel: fotoAnguloLabel(f.angulo),
         podeExcluir: !!f.enviado_por_aluno,
         onExcluir: () => this.onExcluirFoto(f)

@@ -24,7 +24,7 @@
 <script src="js/avaliacao-charts.js"></script>
 <script src="js/evolucao-treino.js"></script>
 <script src="js/avaliacao-pdf.js"></script>
-<script src="js/fotos-evolucao.js"></script>
+<script src="js/fotos-evolucao.js?v=2"></script>
 <script src="js/macros.js"></script>
 <style>
 :root{
@@ -2815,8 +2815,7 @@ function renderMedidaComparacao(container) {
 // path = caminho original no Storage (download/zoom); url = signed URL (exibição)
 async function resolverFotos(fotosRaw) {
   if (!fotosRaw.length) return [];
-  const { data: signed } = await supabaseClient.storage.from('fotos-evolucao').createSignedUrls(fotosRaw.map(f => f.url), 60 * 60 * 24 * 7);
-  return fotosRaw.map((f, i) => ({ ...f, path: f.url, url: (signed && signed[i] && signed[i].signedUrl) || '' }));
+  return fotoAssinarComMiniaturas(fotosRaw);
 }
 
 function fotosAgrupadasPorData() {
@@ -2833,7 +2832,7 @@ function mesAnoLabel(dataISO) {
 function fotoThumb(f) {
   const wrap = el('<div style="position:relative;cursor:zoom-in;"></div>');
   const img = el('<img alt="" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;border:1px solid #1e2633;display:block;">');
-  img.src = f.url;
+  fotoImgGrade(img, f);
   wrap.appendChild(img);
   const label = fotoAnguloLabel(f.angulo);
   if (label) wrap.appendChild(el('<div style="position:absolute;left:6px;bottom:6px;background:rgba(10,13,19,.8);color:#e5e9f0;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;padding:3px 7px;border-radius:6px;">' + label + '</div>'));
@@ -2859,6 +2858,7 @@ function renderEvolucaoFotos(container) {
     const path = clienteIdParam + '/' + Date.now() + '-' + file.name.replace(/[^a-zA-Z0-9.]/g, '_');
     const { error: upErr } = await supabaseClient.storage.from('fotos-evolucao').upload(path, file);
     if (upErr) { alert('Não foi possível enviar a foto: ' + upErr.message); render(); return; }
+    await fotoSubirMiniatura(path, file);
     await supabaseClient.from('fotos_evolucao').insert({ cliente_id: clienteIdParam, trainer_id: userId, url: path, tipo: 'evolucao', angulo: anguloSel.value || null, enviado_por_aluno: false });
     const { data: fotosRaw } = await supabaseClient.from('fotos_evolucao').select('*').eq('cliente_id', clienteIdParam).order('created_at', { ascending: false });
     fotosList = await resolverFotos(fotosRaw || []);
@@ -2958,7 +2958,7 @@ function renderComparacaoForm(container) {
       const selecionadaDepois = comparacaoSelecaoDepois.includes(f.id);
       const cor = selecionadaAntes ? '#3b82f6' : selecionadaDepois ? '#4ade80' : 'transparent';
       const wrap = el('<div style="position:relative;cursor:pointer;"></div>');
-      wrap.appendChild(el('<img src="' + f.url + '" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;border:2px solid ' + cor + ';">'));
+      wrap.appendChild(el('<img loading="lazy" src="' + (f.thumb || f.url) + '" style="width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;border:2px solid ' + cor + ';">'));
       if (selecionadaAntes) wrap.appendChild(el('<div style="position:absolute;top:4px;left:4px;background:#3b82f6;color:#fff;font-size:9px;font-weight:800;padding:2px 6px;border-radius:5px;">ANTES</div>'));
       if (selecionadaDepois) wrap.appendChild(el('<div style="position:absolute;top:4px;left:4px;background:#4ade80;color:#0a0d13;font-size:9px;font-weight:800;padding:2px 6px;border-radius:5px;">DEPOIS</div>'));
       if (f.angulo) wrap.appendChild(el('<div style="position:absolute;left:4px;bottom:6px;background:rgba(10,13,19,.8);color:#e5e9f0;font-size:9px;font-weight:800;text-transform:uppercase;padding:2px 6px;border-radius:5px;">' + fotoAnguloLabel(f.angulo) + '</div>'));
