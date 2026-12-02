@@ -1015,7 +1015,7 @@ function renderAfiliados(app) {
   app.appendChild(panel);
 
   // Comissões a pagar, agrupadas por afiliado
-  const pagar = el('<div class="panel"><h3>Comissões a pagar</h3><div class="panel-sub">Geradas automaticamente a cada mensalidade confirmada de um profissional indicado. Pague por Pix e marque aqui.</div></div>');
+  const pagar = el('<div class="panel"><h3>Comissões a pagar</h3><div class="panel-sub">Geradas automaticamente a cada mensalidade confirmada de um profissional indicado, sobre o valor líquido (depois da taxa do Asaas). Pague por Pix e marque aqui.</div></div>');
   const comAPagar = raw.afiliados.filter(function (a) { return stats[a.id].aPagar > 0; });
   if (!comAPagar.length) pagar.appendChild(el('<div class="empty-panel">Nenhuma comissão pendente.</div>'));
   comAPagar.forEach(function (a) {
@@ -1040,7 +1040,7 @@ function renderAfiliados(app) {
   STATE._csv = [['Data', 'Afiliado', 'Profissional indicado', 'Mensalidade', '%', 'Comissão', 'Status', 'Pago em']];
   if (!raw.comissoes.length) hist.appendChild(el('<div class="empty-panel">Nenhuma comissão gerada ainda.</div>'));
   else {
-    const table = el('<table><thead><tr><th>Data</th><th>Afiliado</th><th>Indicado</th><th>Mensalidade</th><th>Comissão</th><th>Status</th><th></th></tr></thead><tbody></tbody></table>');
+    const table = el('<table><thead><tr><th>Data</th><th>Afiliado</th><th>Indicado</th><th>Base (líquido)</th><th>Comissão</th><th>Status</th><th></th></tr></thead><tbody></tbody></table>');
     const tbody = table.querySelector('tbody');
     raw.comissoes.forEach(function (c, i) {
       const t = trainersById[c.trainer_id];
