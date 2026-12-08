@@ -653,6 +653,7 @@ aside + * table{display:block!important;overflow-x:auto!important}
                       <div style="font-size:13px;font-weight:800;color:#4ade80;">Treino finalizado hoje</div>
                       <div style="font-size:11.5px;color:#9aa4b2;">às {{ dv.finalizadoHorario }}</div>
                     </div>
+                    <button type="button" sc-camel-on-click="{{ dv.onDesfazerFinalizacao }}" style="margin-left:auto;background:none;border:1px solid #2a3344;color:#c7ccd6;font-family:inherit;font-size:12px;font-weight:700;padding:8px 12px;border-radius:9px;cursor:pointer;">Desfazer</button>
                   </div>
                   <button type="button" sc-camel-on-click="{{ dv.onCompartilhar }}" style="margin-top:10px;width:100%;display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,#f97316,#ea580c);border:none;color:#fff;font-family:inherit;font-size:13.5px;font-weight:800;padding:13px;border-radius:12px;cursor:pointer;letter-spacing:.02em;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>COMPARTILHAR TREINO</button>
                   <sc-if value="{{ dv.temFotoLocal }}" hint-placeholder-val="{{ false }}">
@@ -1868,6 +1869,26 @@ class Component extends DCLogic {
     return true;
   }
 
+  // Desfaz o "finalizar" de hoje (clique errado): apaga a execução do dia e
+  // os checks de exercício de hoje desse treino. Séries e cargas ficam.
+  async onDesfazerFinalizacao(treinoId) {
+    if (!window.confirm('Desfazer o treino finalizado hoje?')) return;
+    const hoje = dataLocalStr();
+    const { error } = await supabaseClient.from('treino_execucoes').delete()
+      .eq('cliente_id', this.state.clienteId).eq('treino_id', treinoId).eq('data', hoje);
+    if (error) { alert('Não foi possível desfazer: ' + error.message); return; }
+    const ids = this.state.exerciciosDoTreino.filter(te => te.treino_id === treinoId).map(te => te.id);
+    if (ids.length) {
+      await supabaseClient.from('treino_exercicio_execucoes').delete().in('treino_exercicio_id', ids).eq('data', hoje);
+    }
+    const exerciciosFeitos = { ...this.state.exerciciosFeitos };
+    ids.forEach(id => { delete exerciciosFeitos[id]; });
+    this.setState({
+      exerciciosFeitos,
+      execucoes: this.state.execucoes.filter(ex => !(ex.treino_id === treinoId && ex.data === hoje))
+    });
+  }
+
   // Card de story do treino do dia (js/card-treino.js). Tempo de treino =
   // da 1ª série/exercício marcado hoje até a finalização (created_at).
   async onCompartilharTreino(treinoId) {
@@ -2621,6 +2642,7 @@ class Component extends DCLogic {
         finalizadoHorario: execHoje ? new Date(execHoje.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '',
         onFinalizarTreino: async () => { if (await this.onFinalizarTreinoEspecifico(dv.id)) this.onCompartilharTreino(dv.id); },
         onCompartilhar: () => this.onCompartilharTreino(dv.id),
+        onDesfazerFinalizacao: () => this.onDesfazerFinalizacao(dv.id),
         temFotoLocal: !!this.state.fotoTreinoPreview[dv.id],
         temFotoSemPreview: !this.state.fotoTreinoPreview[dv.id] && !!(execHoje && execHoje.foto_url),
         semFoto: !this.state.fotoTreinoPreview[dv.id] && !(execHoje && execHoje.foto_url),
