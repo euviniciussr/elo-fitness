@@ -69,7 +69,21 @@ button,select{font-family:inherit;cursor:pointer;}
 h2{font-size:13px;font-weight:800;color:var(--texto-2);text-transform:uppercase;letter-spacing:.04em;margin:26px 0 12px;}
 h2:first-of-type{margin-top:0;}
 
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;}
+.bc{position:relative;}
+.bc-head{display:flex;align-items:baseline;gap:8px;margin:-6px 0 14px;}
+.bc-head b{font-size:22px;font-weight:800;}
+.bc-head span{font-size:12px;color:var(--texto-2);}
+.bc-plot{display:flex;align-items:flex-end;gap:6px;height:180px;padding-top:20px;box-sizing:border-box;border-bottom:1px solid var(--borda-forte);}
+.bc-col{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative;cursor:default;}
+.bc-bar{width:100%;max-width:34px;border-radius:4px 4px 0 0;min-height:2px;opacity:.85;transition:opacity .15s;}
+.bc-col:hover .bc-bar{opacity:1;}
+.bc-val{font-size:11px;font-weight:700;color:var(--texto-3);margin-bottom:4px;white-space:nowrap;}
+.bc-tip{display:none;position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:var(--bg-ativo);color:var(--texto);font-size:12px;padding:6px 9px;border-radius:7px;white-space:nowrap;z-index:5;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.35);}
+.bc-col:hover .bc-tip{display:block;}
+.bc-x{display:flex;gap:6px;margin-top:6px;}
+.bc-x span{flex:1;text-align:center;font-size:11px;color:var(--texto-2);}
+.bc-empty{position:absolute;left:0;right:0;top:40%;text-align:center;font-size:13px;color:var(--texto-4);}
 .card{background:var(--bg-card);border:1px solid var(--borda-forte);border-radius:14px;padding:16px 18px;}
 .card.warn{border-color:var(--borda-aviso);}
 .card.highlight{border-color:#f97316;}
@@ -206,6 +220,7 @@ tr:last-child td{border-bottom:none;}
           <button class="period-btn" data-period="365">12m</button>
         </div>
         <button class="btn-export" id="btn-export">Exportar CSV</button>
+        <span id="tema-toggle-anchor"></span>
       </div>
     </div>
     <div class="wrap" id="app">
@@ -391,11 +406,13 @@ function renderEmptyFeature(app, nome, texto) {
   app.appendChild(panel);
 }
 
-function deltaText(atual, anterior) {
-  if (!anterior) return atual > 0 ? 'sem comparação (período anterior zerado)' : '—';
-  const pct = ((atual - anterior) / anterior) * 100;
-  const seta = pct >= 0 ? '▲' : '▼';
-  return seta + ' ' + Math.abs(pct).toFixed(1).replace('.', ',') + '% vs período anterior';
+// Diferença em valor absoluto: porcentagem sobre base pequena engana (5 → 42 = "740%").
+function deltaText(atual, anterior, fmt) {
+  fmt = fmt || String;
+  if (!atual && !anterior) return '';
+  const diff = atual - anterior;
+  if (!diff) return '= aos ' + STATE.periodDays + ' dias anteriores';
+  return (diff > 0 ? '▲ +' : '▼ −') + fmt(Math.abs(diff)) + ' vs ' + STATE.periodDays + ' dias anteriores (' + fmt(anterior) + ')';
 }
 
 function renderDashboardOverview(app) {
@@ -439,11 +456,13 @@ function renderDashboardOverview(app) {
   app.appendChild(el('<h2>Resumo do período</h2>'));
   const cards = el('<div class="cards"></div>');
   cards.appendChild(el(cardHTML('MRR atual', fmtBRL(mrr), true)));
-  cards.appendChild(el(cardHTML('Receita no período', fmtBRL(receitaAtual), false, deltaText(receitaAtual, receitaAnterior))));
+  const ultimoPag = confirmados.map(function (p) { return p.data_pagamento || ''; }).sort().pop();
+  const deltaReceita = (!receitaAtual && ultimoPag) ? 'último pagamento em ' + ultimoPag.split('-').reverse().join('/') : deltaText(receitaAtual, receitaAnterior, fmtBRL);
+  cards.appendChild(el(cardHTML('Receita no período', fmtBRL(receitaAtual), false, deltaReceita)));
   cards.appendChild(el(cardHTML('Ticket médio', fmtBRL(ticketMedio))));
   cards.appendChild(el(cardHTML('Novos alunos', String(novosAtual), false, deltaText(novosAtual, novosAnterior))));
-  cards.appendChild(el(cardHTML('Alunos ativos', String(alunosAtivos.length), false, raw.clientes.length + ' no total')));
-  cards.appendChild(el(cardHTML('Personal pagantes', String(trainersAtivos.length), false, raw.trainers.length + ' cadastrados no total · ' + trainersGratis.length + ' no plano grátis')));
+  cards.appendChild(el(cardHTML('Alunos ativos', String(alunosAtivos.length), false, 'de ' + raw.clientes.length + ' cadastrados')));
+  cards.appendChild(el(cardHTML('Personal pagantes', String(trainersAtivos.length), false, 'de ' + raw.trainers.length + ' cadastrados · ' + trainersTrial.length + ' em trial')));
   app.appendChild(cards);
 
   const months = last12Months();
@@ -456,10 +475,10 @@ function renderDashboardOverview(app) {
 
   const chartsRow = el('<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;"></div>');
   const painelReceita = el('<div class="panel" style="margin-top:0;"><h3>Receita mensal</h3><div class="panel-sub">Últimos 12 meses</div></div>');
-  painelReceita.appendChild(lineChart(months.map(function (m) { return m.label; }), [{ label: 'Receita', color: '#f97316', values: receitaMensal }]));
+  painelReceita.appendChild(barChart(months.map(function (m) { return m.label; }), receitaMensal, '#f97316', fmtBRL, 'nos últimos 12 meses'));
   chartsRow.appendChild(painelReceita);
   const painelAlunos = el('<div class="panel" style="margin-top:0;"><h3>Novos alunos por mês</h3><div class="panel-sub">Últimos 12 meses</div></div>');
-  painelAlunos.appendChild(lineChart(months.map(function (m) { return m.label; }), [{ label: 'Novos alunos', color: '#60a5fa', values: alunosMensal }]));
+  painelAlunos.appendChild(barChart(months.map(function (m) { return m.label; }), alunosMensal, '#60a5fa', String, 'alunos novos em 12 meses'));
   chartsRow.appendChild(painelAlunos);
   app.appendChild(chartsRow);
 
@@ -589,7 +608,7 @@ function renderReceita(app) {
   });
 
   const chartPanel = el('<div class="panel"><h3>Receita recorrente mensal</h3><div class="panel-sub">Total confirmado por mês · últimos 12 meses</div></div>');
-  chartPanel.appendChild(lineChart(months.map(function (m) { return m.label; }), [{ label: 'Assinaturas', color: '#f97316', values: monthlyTotals }]));
+  chartPanel.appendChild(barChart(months.map(function (m) { return m.label; }), monthlyTotals, '#f97316', fmtBRL, 'nos últimos 12 meses'));
   app.appendChild(chartPanel);
 
   const totalReceita = monthlyTotals.reduce(function (a, b) { return a + b; }, 0) || receitaPeriodo;
@@ -657,7 +676,7 @@ function renderClientes(app) {
     return raw.clientes.filter(function (c) { return c.created_at && c.created_at.slice(0, 7) === m.key; }).length;
   });
   const panel = el('<div class="panel"><h3>Entradas de alunos por mês</h3><div class="panel-sub">Novos cadastros de aluno · últimos 12 meses</div></div>');
-  panel.appendChild(lineChart(months.map(function (m) { return m.label; }), [{ label: 'Novos alunos', color: '#60a5fa', values: entradasPorMes }]));
+  panel.appendChild(barChart(months.map(function (m) { return m.label; }), entradasPorMes, '#60a5fa', String, 'alunos novos em 12 meses'));
   app.appendChild(panel);
 }
 
@@ -1537,6 +1556,26 @@ function cardHTML(label, val, highlight, delta, warn) {
     '<div class="val"' + (highlight ? ' style="color:#f97316"' : (warn ? ' style="color:#f97316"' : '')) + '>' + val + '</div>' +
     (delta ? '<div class="delta">' + esc(delta) + '</div>' : '') +
     '</div>';
+}
+
+// Barras mensais em HTML (texto em px reais, legível em qualquer largura).
+// Total no topo, valor escrito só no maior mês e no mês atual; o resto no hover.
+function barChart(labels, values, color, fmt, totalLabel) {
+  const max = Math.max.apply(null, values.concat([0]));
+  const total = values.reduce(function (a, b) { return a + b; }, 0);
+  const iMax = values.indexOf(max), iUlt = values.length - 1;
+  const wrap = el('<div class="bc"><div class="bc-head"><b>' + esc(fmt(total)) + '</b><span>' + esc(totalLabel || '') + '</span></div><div class="bc-plot"></div><div class="bc-x"></div></div>');
+  const plot = wrap.querySelector('.bc-plot'), xs = wrap.querySelector('.bc-x');
+  values.forEach(function (v, i) {
+    const h = max ? Math.max((v / max) * 100, v ? 3 : 0) : 0;
+    const mostrar = v > 0 && (i === iMax || i === iUlt);
+    plot.appendChild(el('<div class="bc-col"><div class="bc-tip">' + esc(labels[i]) + ': <b>' + esc(fmt(v)) + '</b></div>' +
+      (mostrar ? '<span class="bc-val">' + esc(fmt(v)) + '</span>' : '') +
+      '<div class="bc-bar" style="height:' + h.toFixed(1) + '%;background:' + color + ';"></div></div>'));
+    xs.appendChild(el('<span>' + esc(labels[i]) + '</span>'));
+  });
+  if (!total) wrap.appendChild(el('<div class="bc-empty">Nada registrado nos últimos 12 meses</div>'));
+  return wrap;
 }
 
 function lineChart(labels, series) {
