@@ -84,6 +84,12 @@ h2:first-of-type{margin-top:0;}
 .bc-x{display:flex;gap:6px;margin-top:6px;}
 .bc-x span{flex:1;text-align:center;font-size:11px;color:var(--texto-2);}
 .bc-empty{position:absolute;left:0;right:0;top:40%;text-align:center;font-size:13px;color:var(--texto-4);}
+.st-bar{display:flex;gap:2px;height:14px;border-radius:7px;overflow:hidden;margin:4px 0 14px;}
+.st-bar div{height:100%;}
+.st-leg{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:13px;color:var(--texto-3);}
+.st-leg i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:7px;}
+.st-leg b{color:var(--texto);margin-left:4px;}
+.st-leg span.pct{color:var(--texto-4);font-size:12px;margin-left:4px;}
 .card{background:var(--bg-card);border:1px solid var(--borda-forte);border-radius:14px;padding:16px 18px;}
 .card.warn{border-color:var(--borda-aviso);}
 .card.highlight{border-color:#f97316;}
@@ -109,7 +115,7 @@ tr:last-child td{border-bottom:none;}
 .badge-inadimplente{background:rgba(249,115,22,.15);color:#f97316;}
 .badge-isento{background:rgba(154,164,178,.15);color:var(--texto-2);}
 .bar-track{background:var(--borda-forte);border-radius:999px;height:6px;width:100px;overflow:hidden;display:inline-block;vertical-align:middle;}
-.bar-fill{height:100%;background:#f97316;}
+.bar-fill{display:block;height:100%;background:#f97316;}
 .funnel-row{margin-bottom:16px;}
 .tbl-wrap{overflow-x:auto;}
 .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:12px;}
@@ -308,7 +314,7 @@ async function init() {
 
 async function carregarDados() {
   let [trainersRes, planosRes, assinPagRes, clientesRes, treinosRes, agendamentosRes, pagamentosRes] = await Promise.all([
-    supabaseClient.from('trainers').select('id, nome, email, status_assinatura, plano_id, trial_termina_em, created_at, afiliado_id, afiliado_vinculado_em'),
+    supabaseClient.from('trainers').select('id, nome, email, status_assinatura, plano_id, trial_termina_em, created_at, afiliado_id, afiliado_vinculado_em, asaas_subscription_id'),
     supabaseClient.from('planos_assinatura').select('id, nome, valor'),
     supabaseClient.from('assinatura_pagamentos').select('trainer_id, valor, valor_liquido, status, data_pagamento'),
     supabaseClient.from('clientes').select('id, trainer_id, nome, status, created_at, auth_user_id'),
@@ -412,7 +418,7 @@ function deltaText(atual, anterior, fmt) {
   if (!atual && !anterior) return '';
   const diff = atual - anterior;
   if (!diff) return '= aos ' + STATE.periodDays + ' dias anteriores';
-  return (diff > 0 ? '▲ +' : '▼ −') + fmt(Math.abs(diff)) + ' vs ' + STATE.periodDays + ' dias anteriores (' + fmt(anterior) + ')';
+  return (diff > 0 ? '▲ +' : '▼ −') + fmt(Math.abs(diff)) + ' vs ' + STATE.periodDays + 'd anteriores';
 }
 
 function renderDashboardOverview(app) {
@@ -455,9 +461,10 @@ function renderDashboardOverview(app) {
 
   app.appendChild(el('<h2>Resumo do período</h2>'));
   const cards = el('<div class="cards"></div>');
-  cards.appendChild(el(cardHTML('MRR atual', fmtBRL(mrr), true)));
+  const semAsaas = trainersAtivos.filter(function (t) { return !t.asaas_subscription_id; }).length;
+  cards.appendChild(el(cardHTML('MRR atual', fmtBRL(mrr), true, semAsaas ? semAsaas + (semAsaas === 1 ? ' plano liberado' : ' planos liberados') + ' sem cobrança no Asaas' : trainersAtivos.length + ' assinatura' + (trainersAtivos.length === 1 ? '' : 's'))));
   const ultimoPag = confirmados.map(function (p) { return p.data_pagamento || ''; }).sort().pop();
-  const deltaReceita = (!receitaAtual && ultimoPag) ? 'último pagamento em ' + ultimoPag.split('-').reverse().join('/') : deltaText(receitaAtual, receitaAnterior, fmtBRL);
+  const deltaReceita = !receitaAtual ? (ultimoPag ? 'último pagamento em ' + ultimoPag.split('-').reverse().join('/') : 'nenhum pagamento pelo Asaas ainda') : deltaText(receitaAtual, receitaAnterior, fmtBRL);
   cards.appendChild(el(cardHTML('Receita no período', fmtBRL(receitaAtual), false, deltaReceita)));
   cards.appendChild(el(cardHTML('Ticket médio', fmtBRL(ticketMedio))));
   cards.appendChild(el(cardHTML('Novos alunos', String(novosAtual), false, deltaText(novosAtual, novosAnterior))));
@@ -475,28 +482,31 @@ function renderDashboardOverview(app) {
 
   const chartsRow = el('<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;"></div>');
   const painelReceita = el('<div class="panel" style="margin-top:0;"><h3>Receita mensal</h3><div class="panel-sub">Últimos 12 meses</div></div>');
-  painelReceita.appendChild(barChart(months.map(function (m) { return m.label; }), receitaMensal, '#f97316', fmtBRL, 'nos últimos 12 meses'));
+  painelReceita.appendChild(barChart(months.map(function (m) { return m.label; }), receitaMensal, '#f97316', fmtBRL, 'nos últimos 12 meses', 'Nenhuma mensalidade paga pelo Asaas ainda'));
   chartsRow.appendChild(painelReceita);
   const painelAlunos = el('<div class="panel" style="margin-top:0;"><h3>Novos alunos por mês</h3><div class="panel-sub">Últimos 12 meses</div></div>');
   painelAlunos.appendChild(barChart(months.map(function (m) { return m.label; }), alunosMensal, '#60a5fa', String, 'alunos novos em 12 meses'));
   chartsRow.appendChild(painelAlunos);
   app.appendChild(chartsRow);
 
-  const statusPanel = el('<div class="panel"><h3>Profissionais por status</h3><div class="panel-sub">Distribuição da base de trainers</div></div>');
+  const statusPanel = el('<div class="panel"><h3>Profissionais por status</h3><div class="panel-sub">' + raw.trainers.length + ' cadastrados na plataforma</div></div>');
   const totalTrainers = raw.trainers.length || 1;
-  [
+  const linhasStatus = [
     ['Pagante', trainersAtivos.length, '#4ade80'],
-    ['Plano grátis', trainersGratis.length, '#a855f7'],
     ['Trial', trainersTrial.length, '#60a5fa'],
+    ['Plano grátis', trainersGratis.length, '#a855f7'],
     ['Inadimplente', trainersInadimplentes.length, '#f97316'],
     ['Isento', trainersIsentos.length, '#9aa4b2'],
-  ].forEach(function (row) {
+  ].filter(function (r) { return r[1] > 0; });
+  const barra = el('<div class="st-bar"></div>');
+  const leg = el('<div class="st-leg"></div>');
+  linhasStatus.forEach(function (row) {
     const pct = (row[1] / totalTrainers) * 100;
-    statusPanel.appendChild(el(
-      '<div style="margin-bottom:10px;"><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;"><span>' + row[0] + '</span><b>' + row[1] + ' · ' + fmtPct(pct) + '</b></div>' +
-      '<div class="funnel-track"><div class="funnel-fill" style="width:' + pct.toFixed(1) + '%;background:' + row[2] + '"></div></div></div>'
-    ));
+    barra.appendChild(el('<div title="' + esc(row[0]) + ': ' + row[1] + '" style="width:' + pct.toFixed(2) + '%;background:' + row[2] + ';"></div>'));
+    leg.appendChild(el('<span><i style="background:' + row[2] + ';"></i>' + esc(row[0]) + '<b>' + row[1] + '</b><span class="pct">' + fmtPct(pct) + '</span></span>'));
   });
+  statusPanel.appendChild(barra);
+  statusPanel.appendChild(leg);
   app.appendChild(statusPanel);
 
   renderAlertas(app, raw);
@@ -918,12 +928,16 @@ function renderRankingPersonais(app, raw, alunosPorTrainer, limite) {
     .map(function (t) {
       const alunos = alunosPorTrainer[t.id] || 0;
       const ativos = clientesPorTrainerAtivos[t.id] || 0;
+      const r = resumoDe(t);
       return {
+        t: t,
         nome: t.nome || t.email,
         plano: t.plano_id && planosById[t.plano_id] ? planosById[t.plano_id].nome : '—',
         alunos: alunos,
         recebido: recebidoPorTrainer[t.id] || 0,
         pctAtivos: alunos ? (ativos / alunos) * 100 : 0,
+        comApp: r.alunos_com_app || 0,
+        ultimoAcesso: r.ultimo_acesso,
       };
     })
     .filter(function (r) { return r.alunos > 0; })
@@ -934,13 +948,18 @@ function renderRankingPersonais(app, raw, alunosPorTrainer, limite) {
   if (!ranking.length) {
     panel.appendChild(el('<div class="empty-panel">Nenhum profissional com aluno cadastrado ainda.</div>'));
   } else {
-    const table = el('<table><thead><tr><th>Personal</th><th>Plano</th><th>Alunos</th><th>Recebido no período</th><th>Alunos ativos</th></tr></thead><tbody></tbody></table>');
+    const table = el('<table><thead><tr><th>Personal</th><th>Status</th><th>Plano</th><th>Alunos</th><th>Usam o app</th><th>Último acesso</th></tr></thead><tbody></tbody></table>');
     const tbody = table.querySelector('tbody');
     ranking.forEach(function (r) {
-      tbody.appendChild(el(
-        '<tr><td>' + esc(r.nome) + '</td><td>' + esc(r.plano) + '</td><td>' + r.alunos + '</td><td>' + fmtBRL(r.recebido) + '</td>' +
-        '<td><span class="bar-track"><span class="bar-fill" style="width:' + r.pctAtivos.toFixed(0) + '%"></span></span> ' + fmtPct(r.pctAtivos) + '</td></tr>'
-      ));
+      const t = r.t, gratis = ehGratis(raw, t), vitalicio = t.status_assinatura === 'isento';
+      const pctApp = r.alunos ? (r.comApp / r.alunos) * 100 : 0;
+      const tr = el('<tr><td><span class="at-nome">' + esc(r.nome) + '</span></td>' +
+        '<td><span class="' + (gratis ? 'badge badge-gratis' : badgeClass(t.status_assinatura)) + '">' + (vitalicio ? 'Vitalício' : gratis ? 'grátis' : esc(t.status_assinatura)) + '</span></td>' +
+        '<td>' + esc(r.plano) + '</td><td><b>' + r.alunos + '</b></td>' +
+        '<td>' + (STATE.resumoOk ? '<span class="bar-track"><span class="bar-fill" style="width:' + pctApp.toFixed(0) + '%"></span></span> ' + r.comApp + ' de ' + r.alunos : '—') + '</td>' +
+        '<td>' + (STATE.resumoOk ? esc(quandoTexto(r.ultimoAcesso)) : '—') + '</td></tr>');
+      tr.querySelector('.at-nome').addEventListener('click', function () { abrirFichaTrainer(t.id); });
+      tbody.appendChild(tr);
     });
     panel.appendChild(table);
     STATE._lastRanking = ranking;
@@ -1560,7 +1579,7 @@ function cardHTML(label, val, highlight, delta, warn) {
 
 // Barras mensais em HTML (texto em px reais, legível em qualquer largura).
 // Total no topo, valor escrito só no maior mês e no mês atual; o resto no hover.
-function barChart(labels, values, color, fmt, totalLabel) {
+function barChart(labels, values, color, fmt, totalLabel, vazio) {
   const max = Math.max.apply(null, values.concat([0]));
   const total = values.reduce(function (a, b) { return a + b; }, 0);
   const iMax = values.indexOf(max), iUlt = values.length - 1;
@@ -1574,7 +1593,7 @@ function barChart(labels, values, color, fmt, totalLabel) {
       '<div class="bc-bar" style="height:' + h.toFixed(1) + '%;background:' + color + ';"></div></div>'));
     xs.appendChild(el('<span>' + esc(labels[i]) + '</span>'));
   });
-  if (!total) wrap.appendChild(el('<div class="bc-empty">Nada registrado nos últimos 12 meses</div>'));
+  if (!total) wrap.appendChild(el('<div class="bc-empty">' + esc(vazio || 'Nada registrado nos últimos 12 meses') + '</div>'));
   return wrap;
 }
 
