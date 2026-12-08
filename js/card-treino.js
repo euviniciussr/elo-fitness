@@ -125,14 +125,15 @@
     // número grande (tempo de treino) + legenda
     const temTempo = d.duracaoSeg > 0;
     const grande = temTempo ? fmtDuracao(d.duracaoSeg) : String(d.exercicios);
-    const legenda = (temTempo ? (d.duracaoSeg >= 3600 ? 'HORAS DE TREINO' : 'MINUTOS DE TREINO') : 'EXERCÍCIOS CONCLUÍDOS') + ' · ' + String(d.titulo || 'TREINO').toUpperCase();
+    const legenda = temTempo ? (d.duracaoSeg >= 3600 ? 'HORAS DE TREINO' : 'MINUTOS DE TREINO') : 'EXERCÍCIOS CONCLUÍDOS';
     texto(ctx, legenda, cx, y, caber(ctx, legenda, '700', 50, W - 2 * M), '#fff', 'center', true);
     y -= 70;
     texto(ctx, grande, cx, y, caber(ctx, grande, 'italic 900', 330, W - 2 * M), LARANJA, 'center', true);
     y -= 300;
 
     const dataStr = DIAS[d.data.getDay()] + ', ' + String(d.data.getDate()).padStart(2, '0') + '/' + String(d.data.getMonth() + 1).padStart(2, '0');
-    const sub = d.subtitulo ? String(d.subtitulo).toUpperCase() + ' · ' + dataStr : 'TREINO FINALIZADO · ' + dataStr;
+    // Nome do treino exatamente como o personal escreveu na ficha.
+    const sub = (d.titulo ? String(d.titulo).toUpperCase() : 'TREINO FINALIZADO') + ' · ' + dataStr;
     texto(ctx, sub, cx, y, caber(ctx, sub, 'italic 700', 44, W - 2 * M), LARANJA, 'center', true);
   }
 

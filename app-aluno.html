@@ -24,7 +24,7 @@
 <script src="js/avaliacao-pdf.js"></script>
 <script src="js/fotos-evolucao.js?v=4"></script>
 <script src="js/foto-perfil.js?v=2"></script>
-<script src="js/card-treino.js?v=2"></script>
+<script src="js/card-treino.js?v=3"></script>
 <script src="assets/app-aluno/64d5e401-7786-420f-9671-63290da489fe.js"></script>
 </head>
 <body>
@@ -1923,12 +1923,8 @@ class Component extends DCLogic {
       const { data: sig } = await supabaseClient.storage.from('fotos-evolucao').createSignedUrl(exec.foto_url, 3600);
       fotoUrl = (sig && sig.signedUrl) || '';
     }
-    const contagem = {};
-    itens.forEach(te => { const c = (te.exercicios || {}).categoria; if (c) contagem[c] = (contagem[c] || 0) + 1; });
-    // Mesmo texto da ficha (divisoesData.subtitulo): todas as categorias.
-    const grupos = Object.keys(contagem).sort((a, b) => contagem[b] - contagem[a]);
     CardTreino.abrir({
-      titulo: tr.nome || 'Treino', subtitulo: grupos.join(' e '),
+      titulo: tr.nome || 'Treino',
       aluno: this.state.alunoNomeCompleto || this.state.alunoNome || '',
       data: new Date(), duracaoSeg, exercicios: exercicios || itens.length, series, volumeKg, treinosMes, fotoUrl
     });
