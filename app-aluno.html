@@ -1923,16 +1923,11 @@ class Component extends DCLogic {
       const { data: sig } = await supabaseClient.storage.from('fotos-evolucao').createSignedUrl(exec.foto_url, 3600);
       fotoUrl = (sig && sig.signedUrl) || '';
     }
-    // Categoria canônica (0067) → grupo do story: "PERNAS", "PEITO E BRAÇOS"...
-    const GRUPO = { 'Quadríceps': 'Pernas', 'Isquiotibiais': 'Pernas', 'Glúteos': 'Pernas', 'Panturrilha': 'Pernas', 'Adutor': 'Pernas', 'Fortalecimento MMII': 'Pernas',
-      'Peitoral': 'Peito', 'Dorsal': 'Costas', 'Trapézio': 'Costas', 'Lombar': 'Costas', 'Deltoide': 'Ombros',
-      'Bíceps': 'Braços', 'Tríceps': 'Braços', 'Antebraço': 'Braços', 'Core': 'Abdômen', 'Abdômen': 'Abdômen' };
     const contagem = {};
-    itens.forEach(te => { const g = GRUPO[(te.exercicios || {}).categoria]; if (g) contagem[g] = (contagem[g] || 0) + 1; });
-    const ord = Object.keys(contagem).sort((a, b) => contagem[b] - contagem[a]);
-    const grupos = ord.filter((g, i) => i === 0 || contagem[g] >= 2).slice(0, 2);
+    itens.forEach(te => { const c = (te.exercicios || {}).categoria; if (c) contagem[c] = (contagem[c] || 0) + 1; });
+    const grupos = Object.keys(contagem).sort((a, b) => contagem[b] - contagem[a]).slice(0, 2);
     CardTreino.abrir({
-      titulo: tr.nome || 'Treino', subtitulo: grupos.length ? 'Treino de ' + grupos.join(' e ') : '',
+      titulo: tr.nome || 'Treino', subtitulo: grupos.join(' e '),
       aluno: this.state.alunoNomeCompleto || this.state.alunoNome || '',
       data: new Date(), duracaoSeg, exercicios: exercicios || itens.length, series, volumeKg, treinosMes, fotoUrl
     });
