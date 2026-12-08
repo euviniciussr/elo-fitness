@@ -110,9 +110,10 @@
     if (d.aluno) { texto(ctx, d.aluno.toUpperCase(), cx, y, caber(ctx, d.aluno.toUpperCase(), 'italic 800', 60, W - 2 * M), '#fff', 'center', true); y -= 96; }
 
     // linha de estatísticas
-    const stats = [['Exercícios', String(d.exercicios)], ['Séries', String(d.series)]];
+    const stats = [['Exercícios', String(d.exercicios)]];
+    if (d.series > 0) stats.push(['Séries', String(d.series)]);
     if (d.volumeKg > 0) stats.push(['Volume', fmtNum(d.volumeKg) + ' kg']);
-    else if (d.treinosMes > 0) stats.push(['No mês', String(d.treinosMes)]);
+    if (stats.length < 3 && d.treinosMes > 0) stats.push(['No mês', String(d.treinosMes)]);
     const col = (W - 2 * M) / stats.length;
     stats.forEach(([rot, val], i) => {
       const x = M + col * i + col / 2;
@@ -121,10 +122,10 @@
     });
     y -= 190;
 
-    // número grande + legenda
+    // número grande (tempo de treino) + legenda
     const temTempo = d.duracaoSeg > 0;
-    const grande = temTempo ? fmtDuracao(d.duracaoSeg) : String(d.series);
-    const legenda = (temTempo ? (d.duracaoSeg >= 3600 ? 'HORAS DE TREINO' : 'MINUTOS DE TREINO') : 'SÉRIES CONCLUÍDAS') + ' · ' + String(d.titulo || 'TREINO').toUpperCase();
+    const grande = temTempo ? fmtDuracao(d.duracaoSeg) : String(d.exercicios);
+    const legenda = (temTempo ? (d.duracaoSeg >= 3600 ? 'HORAS DE TREINO' : 'MINUTOS DE TREINO') : 'EXERCÍCIOS CONCLUÍDOS') + ' · ' + String(d.titulo || 'TREINO').toUpperCase();
     texto(ctx, legenda, cx, y, caber(ctx, legenda, '700', 50, W - 2 * M), '#fff', 'center', true);
     y -= 70;
     texto(ctx, grande, cx, y, caber(ctx, grande, 'italic 900', 330, W - 2 * M), LARANJA, 'center', true);
@@ -139,16 +140,20 @@
 
   async function abrir(d) {
     d = Object.assign({ exercicios: 0, series: 0, volumeKg: 0, treinosMes: 0, duracaoSeg: 0, data: new Date() }, d || {});
+    const btn = 'background:#131a26;border:1px solid #1e2633;color:#c7ccd6;font-family:inherit;font-size:13px;font-weight:700;padding:12px;border-radius:11px;cursor:pointer;box-sizing:border-box;';
     const ov = el(
-      '<div style="position:fixed;inset:0;z-index:9999;background:rgba(3,5,8,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:14px;box-sizing:border-box;overflow:hidden;font-family:\'Plus Jakarta Sans\',sans-serif;">' +
-        '<button type="button" data-a="fechar" aria-label="Fechar" style="position:absolute;top:12px;right:14px;background:none;border:none;color:#9aa4b2;font-size:30px;line-height:1;cursor:pointer;">×</button>' +
-        '<div style="font-size:13px;font-weight:800;color:#e5e9f0;letter-spacing:.04em;">COMPARTILHE SEU TREINO</div>' +
-        '<canvas width="' + W + '" height="' + H + '" style="display:block;width:min(calc(66vh * 9 / 16),calc(100vw - 32px),380px);height:auto;aspect-ratio:9/16;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.6);background:#0b0e14;"></canvas>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%;max-width:420px;">' +
-          '<label style="flex:1;min-width:120px;text-align:center;background:#131a26;border:1px solid #1e2633;color:#c7ccd6;font-size:13px;font-weight:700;padding:12px;border-radius:11px;cursor:pointer;">' +
-            '<span data-a="fotolabel">Trocar foto</span><input type="file" accept="image/*" data-a="foto" style="display:none;"></label>' +
-          '<button type="button" data-a="baixar" style="flex:1;min-width:120px;background:#131a26;border:1px solid #1e2633;color:#c7ccd6;font-family:inherit;font-size:13px;font-weight:700;padding:12px;border-radius:11px;cursor:pointer;">Baixar</button>' +
-          '<button type="button" data-a="compartilhar" style="flex-basis:100%;background:linear-gradient(135deg,#f97316,#ea580c);border:none;color:#fff;font-family:inherit;font-size:14px;font-weight:800;padding:14px;border-radius:12px;cursor:pointer;letter-spacing:.02em;">COMPARTILHAR</button>' +
+      '<div style="position:fixed;top:0;left:0;width:100%;height:100%;z-index:9999;background:rgba(3,5,8,.95);overflow-y:auto;-webkit-overflow-scrolling:touch;font-family:\'Plus Jakarta Sans\',sans-serif;box-sizing:border-box;">' +
+        '<button type="button" data-a="fechar" aria-label="Fechar" style="position:fixed;top:10px;right:12px;z-index:2;background:rgba(0,0,0,.4);border:none;border-radius:50%;width:40px;height:40px;color:#e5e9f0;font-size:28px;line-height:1;cursor:pointer;">×</button>' +
+        '<div style="width:100%;max-width:400px;margin:0 auto;padding:14px 16px 20px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:12px;">' +
+          '<div style="font-size:13px;font-weight:800;color:#e5e9f0;letter-spacing:.04em;padding-top:4px;">COMPARTILHE SEU TREINO</div>' +
+          '<canvas width="' + W + '" height="' + H + '" style="display:block;margin:0 auto;height:min(calc(100dvh - 250px),calc((100vw - 32px) * 16 / 9),640px);min-height:320px;width:auto;max-width:100%;aspect-ratio:9/16;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.6);background:#0b0e14;"></canvas>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;width:100%;">' +
+            '<label style="' + btn + 'display:flex;align-items:center;justify-content:center;gap:4px;">⏱<input type="number" inputmode="numeric" min="0" max="300" data-a="tempo" placeholder="min" style="width:42px;background:none;border:none;color:#fff;font-family:inherit;font-size:13px;font-weight:800;text-align:center;outline:none;padding:0;">min</label>' +
+            '<label style="' + btn + 'text-align:center;"><span data-a="fotolabel">Foto</span><input type="file" accept="image/*" data-a="foto" style="display:none;"></label>' +
+            '<button type="button" data-a="baixar" style="' + btn + '">Baixar</button>' +
+          '</div>' +
+          '<button type="button" data-a="compartilhar" style="width:100%;background:linear-gradient(135deg,#f97316,#ea580c);border:none;color:#fff;font-family:inherit;font-size:14px;font-weight:800;padding:15px;border-radius:12px;cursor:pointer;letter-spacing:.02em;">COMPARTILHAR NOS STORIES</button>' +
+          '<div data-a="dica" style="font-size:11.5px;color:#7d8696;text-align:center;line-height:1.4;">Toque em compartilhar e escolha <b style="color:#c7ccd6;">Instagram → Story</b> (ou WhatsApp).</div>' +
         '</div>' +
       '</div>');
     document.body.appendChild(ov);
@@ -162,8 +167,22 @@
 
     const [, logo, fotoIni] = await Promise.all([carregarFontes(), carregarImg('assets/brand/logo.png', false), carregarImg(d.fotoUrl, true)]);
     let foto = fotoIni;
-    q('fotolabel').textContent = foto ? 'Trocar foto' : 'Adicionar foto';
-    const redesenhar = () => desenhar(canvas, d, foto, logo);
+    q('fotolabel').textContent = foto ? 'Trocar foto' : '+ Foto';
+    // O arquivo é gerado logo após cada desenho: no iOS o navigator.share
+    // precisa ser chamado direto no toque, sem esperar o toBlob.
+    let arquivo = null, geracao = 0;
+    const redesenhar = () => {
+      desenhar(canvas, d, foto, logo);
+      const g = ++geracao; arquivo = null;
+      canvas.toBlob((b) => { if (g === geracao && b) arquivo = new File([b], 'treino-elo-fitness.png', { type: 'image/png' }); }, 'image/png');
+    };
+    const tempo = q('tempo');
+    if (d.duracaoSeg > 0) tempo.value = Math.round(d.duracaoSeg / 60);
+    tempo.oninput = () => {
+      const m = parseInt(tempo.value, 10);
+      d.duracaoSeg = m > 0 && m <= 600 ? m * 60 : 0;
+      redesenhar();
+    };
     redesenhar();
 
     q('foto').onchange = async (e) => {
@@ -174,22 +193,23 @@
       if (img) { foto = img; q('fotolabel').textContent = 'Trocar foto'; redesenhar(); }
     };
 
-    const gerarArquivo = () => new Promise((res) => canvas.toBlob((b) => res(b ? new File([b], 'treino-elo-fitness.png', { type: 'image/png' }) : null), 'image/png'));
+    const pegarArquivo = () => arquivo ? Promise.resolve(arquivo) : new Promise((res) => canvas.toBlob((b) => res(b ? new File([b], 'treino-elo-fitness.png', { type: 'image/png' }) : null), 'image/png'));
     const baixar = (file) => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(file); a.download = file.name;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     };
-    q('baixar').onclick = async () => { const f = await gerarArquivo(); if (f) baixar(f); };
+    q('baixar').onclick = async () => { const f = await pegarArquivo(); if (f) baixar(f); };
     q('compartilhar').onclick = async () => {
-      let f;
-      try { f = await gerarArquivo(); } catch (e) { f = null; }
-      if (!f) { alert('Não foi possível gerar a imagem. Tente trocar a foto.'); return; }
+      const f = arquivo || await pegarArquivo();
+      if (!f) { q('dica').textContent = 'Não foi possível gerar a imagem. Tente trocar a foto.'; return; }
       if (navigator.canShare && navigator.canShare({ files: [f] })) {
-        try { await navigator.share({ files: [f] }); } catch (e) { /* cancelado */ }
+        try { await navigator.share({ files: [f] }); }
+        catch (e) { if (e && e.name !== 'AbortError') baixar(f); }
       } else {
         baixar(f);
+        q('dica').textContent = 'Imagem salva. Abra o Instagram e poste nos Stories.';
       }
     };
   }

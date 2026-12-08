@@ -24,7 +24,7 @@
 <script src="js/avaliacao-pdf.js"></script>
 <script src="js/fotos-evolucao.js?v=4"></script>
 <script src="js/foto-perfil.js?v=2"></script>
-<script src="js/card-treino.js?v=1"></script>
+<script src="js/card-treino.js?v=2"></script>
 <script src="assets/app-aluno/64d5e401-7786-420f-9671-63290da489fe.js"></script>
 </head>
 <body>
@@ -1889,6 +1889,17 @@ class Component extends DCLogic {
         const reps = parseInt((String(linha).match(/\d+/) || [])[0], 10);
         if (carga > 0 && carga < 1000 && reps > 0 && reps <= 100) volumeKg += carga * reps;
       });
+      // Exercício marcado como feito sem marcar série a série (ou "Finalizar"
+      // tudo de uma vez): conta as séries previstas dele.
+      if (!feitasEx && this.state.exerciciosFeitos[te.id]) {
+        feitasEx = linhas.length;
+        linhas.forEach((linha, si) => {
+          const key = te.id + '_' + si;
+          const carga = parseFloat(String(this.state.cargasSalvas[key] != null ? this.state.cargasSalvas[key] : (te.carga || '')).replace(',', '.').replace(/[^\d.]/g, ' ').trim().split(/\s+/)[0]);
+          const reps = parseInt((String(linha).match(/\d+/) || [])[0], 10);
+          if (carga > 0 && carga < 1000 && reps > 0 && reps <= 100) volumeKg += carga * reps;
+        });
+      }
       series += feitasEx;
       if (feitasEx > 0 || this.state.exerciciosFeitos[te.id]) exercicios++;
     });
@@ -1912,11 +1923,16 @@ class Component extends DCLogic {
       const { data: sig } = await supabaseClient.storage.from('fotos-evolucao').createSignedUrl(exec.foto_url, 3600);
       fotoUrl = (sig && sig.signedUrl) || '';
     }
+    // Categoria canônica (0067) → grupo do story: "PERNAS", "PEITO E BRAÇOS"...
+    const GRUPO = { 'Quadríceps': 'Pernas', 'Isquiotibiais': 'Pernas', 'Glúteos': 'Pernas', 'Panturrilha': 'Pernas', 'Adutor': 'Pernas', 'Fortalecimento MMII': 'Pernas',
+      'Peitoral': 'Peito', 'Dorsal': 'Costas', 'Trapézio': 'Costas', 'Lombar': 'Costas', 'Deltoide': 'Ombros',
+      'Bíceps': 'Braços', 'Tríceps': 'Braços', 'Antebraço': 'Braços', 'Core': 'Abdômen', 'Abdômen': 'Abdômen' };
     const contagem = {};
-    itens.forEach(te => { const c = (te.exercicios || {}).categoria; if (c) contagem[c] = (contagem[c] || 0) + 1; });
-    const grupos = Object.keys(contagem).sort((a, b) => contagem[b] - contagem[a]).slice(0, 2);
+    itens.forEach(te => { const g = GRUPO[(te.exercicios || {}).categoria]; if (g) contagem[g] = (contagem[g] || 0) + 1; });
+    const ord = Object.keys(contagem).sort((a, b) => contagem[b] - contagem[a]);
+    const grupos = ord.filter((g, i) => i === 0 || contagem[g] >= 2).slice(0, 2);
     CardTreino.abrir({
-      titulo: tr.nome || 'Treino', subtitulo: grupos.join(' e '),
+      titulo: tr.nome || 'Treino', subtitulo: grupos.length ? 'Treino de ' + grupos.join(' e ') : '',
       aluno: this.state.alunoNomeCompleto || this.state.alunoNome || '',
       data: new Date(), duracaoSeg, exercicios: exercicios || itens.length, series, volumeKg, treinosMes, fotoUrl
     });
