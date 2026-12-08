@@ -1925,7 +1925,8 @@ class Component extends DCLogic {
     }
     const contagem = {};
     itens.forEach(te => { const c = (te.exercicios || {}).categoria; if (c) contagem[c] = (contagem[c] || 0) + 1; });
-    const grupos = Object.keys(contagem).sort((a, b) => contagem[b] - contagem[a]).slice(0, 2);
+    // Mesmo texto da ficha (divisoesData.subtitulo): todas as categorias.
+    const grupos = Object.keys(contagem).sort((a, b) => contagem[b] - contagem[a]);
     CardTreino.abrir({
       titulo: tr.nome || 'Treino', subtitulo: grupos.join(' e '),
       aluno: this.state.alunoNomeCompleto || this.state.alunoNome || '',
