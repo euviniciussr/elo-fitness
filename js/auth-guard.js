@@ -101,6 +101,9 @@ async function aplicarBloqueioAssinatura(userId) {
     .eq('id', userId)
     .maybeSingle();
   if (!trainer || trainer.status_assinatura === 'isento') return;
+  // Este script roda no <head>: resposta rápida pode chegar antes do <body>
+  // existir, e aí nem aviso nem bloqueio apareceriam.
+  if (!document.body) await new Promise(function (ok) { document.addEventListener('DOMContentLoaded', ok, { once: true }); });
   // Plano de R$0 (o "Grátis até 5 alunos") é permanente — sem data de
   // vencimento pra checar, igual isento. O limite de alunos em si é
   // reforçado em adicionar-aluno.html via planos_assinatura.limite_alunos.
