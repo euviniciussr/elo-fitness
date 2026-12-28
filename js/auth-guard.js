@@ -90,7 +90,7 @@ document.addEventListener('click', function (e) {
   });
 }, true);
 
-// Assinatura: 14 dias de trial + 3 dias de aviso, depois bloqueia escrita.
+// Assinatura: 30 dias de trial + 3 dias de aviso, depois bloqueia escrita.
 // Some silenciosamente pra qualquer sessão que não seja de um trainer
 // (ex: app-aluno.html, onde quem loga é o cliente, não o profissional).
 async function aplicarBloqueioAssinatura(userId) {

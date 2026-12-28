@@ -1,5 +1,5 @@
 // POST /functions/v1/ativar-plano-gratis
-// Auto-service: um trainer cujo trial (14 dias + 3 de aviso) já venceu, e
+// Auto-service: um trainer cujo trial (30 dias + 3 de aviso) já venceu, e
 // que ainda não escolheu nenhum plano pago, é movido pro plano permanente
 // "Grátis (até 5 alunos)" em vez de ficar bloqueado — MAS só se já não tiver
 // mais alunos que o limite do plano grátis. Durante o trial não tem limite
