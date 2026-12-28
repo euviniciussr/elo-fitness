@@ -68,13 +68,25 @@ Deno.serve(async (req) => {
     const payment = await asaasFetch(`/payments/${body.payment.id}`);
     const ref = String(payment.externalReference || "");
     const partes = ref.split(":");
-    if (partes[0] !== "elofitness" || !partes[1]) {
+    const svc = serviceClient();
+    let trainerId: string | null = null;
+    let planoId: string | null = null;
+    if (partes[0] === "elofitness" && partes[1]) {
+      trainerId = partes[1];
+      planoId = partes[2] || null;
+    } else {
+      // O Asaas não documenta se o externalReference do checkout chega nos
+      // pagamentos da assinatura: acha a conta pelo checkout ou assinatura.
+      for (const [coluna, valor] of [["asaas_checkout_id", payment.checkoutSession], ["asaas_subscription_id", payment.subscription]]) {
+        if (trainerId || !valor) continue;
+        const { data: t, error } = await svc.from("trainers").select("id, asaas_checkout_plano_id").eq(coluna, valor).maybeSingle();
+        if (error) throw error;
+        if (t) { trainerId = t.id; planoId = t.asaas_checkout_plano_id; }
+      }
+    }
+    if (!trainerId) {
       return jsonResponse({ ignored: true }); // evento de outro produto na mesma conta Asaas
     }
-    const trainerId = partes[1];
-    const planoId = partes[2] || null;
-
-    const svc = serviceClient();
 
     if (eventosConfirmacao.includes(body.event)) {
       await svc.from("assinatura_pagamentos").upsert({

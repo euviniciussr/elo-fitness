@@ -90,13 +90,14 @@ document.addEventListener('click', function (e) {
   });
 }, true);
 
-// Assinatura: 30 dias de trial + 3 dias de aviso, depois bloqueia escrita.
+// Assinatura: 30 dias de trial (avisa nos 3 últimos) + 3 dias de tolerância,
+// depois bloqueia escrita.
 // Some silenciosamente pra qualquer sessão que não seja de um trainer
 // (ex: app-aluno.html, onde quem loga é o cliente, não o profissional).
 async function aplicarBloqueioAssinatura(userId) {
   const { data: trainer } = await supabaseClient
     .from('trainers')
-    .select('status_assinatura, trial_termina_em, assinatura_valida_ate, plano_id, planos_assinatura(valor)')
+    .select('status_assinatura, trial_termina_em, assinatura_valida_ate, asaas_subscription_id, plano_id, planos_assinatura(valor)')
     .eq('id', userId)
     .maybeSingle();
   if (!trainer || trainer.status_assinatura === 'isento') return;
@@ -111,9 +112,18 @@ async function aplicarBloqueioAssinatura(userId) {
   const hojeStr = dataLocalStr();
   const limiteStr = somarDias(baseStr, 3);
 
-  if (hojeStr <= baseStr) return;
+  // Em teste com cartão já cadastrado: a cobrança cai sozinha no fim do
+  // teste, não faz sentido pedir pra assinar de novo.
+  const testeComCartao = trainer.status_assinatura === 'trial' && !!trainer.asaas_subscription_id;
+
+  if (hojeStr <= baseStr) {
+    const faltam = diffDias(hojeStr, baseStr);
+    if (trainer.status_assinatura === 'trial' && !testeComCartao && faltam <= 3) mostrarAvisoFimDoTeste(faltam);
+    return;
+  }
 
   if (hojeStr <= limiteStr) {
+    if (testeComCartao) return;
     mostrarAvisoAssinatura(diffDias(hojeStr, limiteStr));
     return;
   }
@@ -166,6 +176,15 @@ function mostrarAvisoAssinatura(diasRestantes) {
   banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#f97316;color:#fff;padding:10px 16px;font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;';
   banner.innerHTML = '<span>Seu período de teste terminou. Faltam ' + diasRestantes + ' dia(s) pra sua conta ser bloqueada.</span>'
     + '<a href="assinatura.html" style="background:#fff;color:#ea580c;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;">Assinar agora</a>';
+  inserirBannerFixo(banner);
+}
+
+function mostrarAvisoFimDoTeste(faltam) {
+  const quando = faltam === 0 ? 'hoje' : faltam === 1 ? 'amanhã' : 'em ' + faltam + ' dias';
+  const banner = document.createElement('div');
+  banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#1e2633;color:#e5e9f0;padding:10px 16px;font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;';
+  banner.innerHTML = '<span>Seu teste grátis termina ' + quando + '. Com até 5 alunos você continua de graça; acima disso, escolha um plano.</span>'
+    + '<a href="assinatura.html" style="background:#f97316;color:#fff;border-radius:8px;padding:6px 14px;font-weight:700;font-size:13px;">Ver planos</a>';
   inserirBannerFixo(banner);
 }
 

@@ -68,6 +68,7 @@ input{width:100%;background:#0d1119;border:1px solid #1e2633;border-radius:9px;p
     <h1>Assinar Elo Fitness</h1>
     <div class="sub">Escolha o plano e cadastre o cartão pra continuar usando a plataforma. A cobrança é mensal, automática, direto pelo Asaas.</div>
 
+    <div class="sub" id="info-cobranca" style="color:#e5e9f0;"></div>
     <div class="planos" id="planos"></div>
 
     <div class="field">
@@ -89,7 +90,8 @@ async function init() {
   if (params.get('cancelado')) return mostrarResultado('Checkout cancelado. Você pode tentar de novo quando quiser.');
   if (params.get('expirado')) return mostrarResultado('O link de checkout expirou. Tente assinar novamente.');
 
-  const { data: planos } = await supabaseClient.from('planos_assinatura').select('id, nome, valor, limite_alunos').eq('ativo', true).order('valor');
+  const { data: planos } = await supabaseClient.from('planos_assinatura').select('id, nome, valor, limite_alunos').eq('ativo', true).gt('valor', 0).order('valor');
+  mostrarInfoCobranca();
   const cont = document.getElementById('planos');
   (planos || []).forEach(p => {
     const div = document.createElement('div');
@@ -106,6 +108,21 @@ async function init() {
   });
 }
 
+const dataBr = (d) => d.slice(0, 10).split('-').reverse().join('/');
+
+// Mesma regra do asaas-checkout: dentro do teste, só cobra quando ele acaba.
+async function mostrarInfoCobranca() {
+  const { data: { user } } = await supabaseClient.auth.getUser();
+  if (!user) return;
+  const { data: t } = await supabaseClient.from('trainers').select('status_assinatura, trial_termina_em').eq('id', user.id).maybeSingle();
+  if (!t) return;
+  const d = new Date(); d.setDate(d.getDate() + 1);
+  const amanha = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  document.getElementById('info-cobranca').textContent = t.status_assinatura === 'trial' && t.trial_termina_em > amanha
+    ? 'Seu teste grátis vai até ' + dataBr(t.trial_termina_em) + '. Assinando agora, a primeira cobrança só acontece nessa data.'
+    : 'A primeira cobrança acontece amanhã.';
+}
+
 function mostrarResultado(msg) {
   document.getElementById('card-form').style.display = 'none';
   const card = document.getElementById('card-resultado');
@@ -117,7 +134,7 @@ async function mostrarResultadoESincronizar() {
   document.getElementById('card-form').style.display = 'none';
   const card = document.getElementById('card-resultado');
   card.style.display = '';
-  card.innerHTML = '<div class="msg">Confirmando seu pagamento…</div>';
+  card.innerHTML = '<div class="msg">Confirmando sua assinatura…</div>';
 
   const { data: { user } } = await supabaseClient.auth.getUser();
   for (let i = 0; i < 10; i++) {
@@ -126,9 +143,14 @@ async function mostrarResultadoESincronizar() {
       card.innerHTML = '<div class="msg">Pagamento confirmado! Sua assinatura está ativa.</div><br><a href="dashboard.html">Ir pro Dashboard</a>';
       return;
     }
+    const { data: conf } = await supabaseClient.functions.invoke('asaas-checkout', { body: { acao: 'confirmar' } });
+    if (conf && conf.cadastrado) {
+      card.innerHTML = '<div class="msg">Assinatura confirmada! A primeira cobrança está marcada pra ' + dataBr(conf.primeira_cobranca) + '.</div><br><a href="dashboard.html">Ir pro Dashboard</a>';
+      return;
+    }
     await new Promise(r => setTimeout(r, 2000));
   }
-  card.innerHTML = '<div class="msg">Recebemos seu pagamento e ainda estamos confirmando — pode levar até um minuto. Você pode voltar e recarregar a página em seguida.</div><br><a href="dashboard.html">Voltar ao Dashboard</a>';
+  card.innerHTML = '<div class="msg">Ainda estamos confirmando sua assinatura — pode levar até um minuto. Recarregue esta página em seguida; não precisa assinar de novo.</div><br><a href="dashboard.html">Voltar ao Dashboard</a>';
 }
 
 document.getElementById('btn-assinar').addEventListener('click', async () => {
@@ -158,7 +180,7 @@ document.getElementById('btn-assinar').addEventListener('click', async () => {
   });
 
   if (error || !data || !data.link) {
-    erroGeral.textContent = 'Não foi possível gerar o checkout. Tente de novo em alguns instantes.';
+    erroGeral.textContent = (data && data.aviso) || 'Não foi possível gerar o checkout. Tente de novo em alguns instantes.';
     erroGeral.style.display = '';
     btn.disabled = false; btn.textContent = 'Assinar';
     return;
