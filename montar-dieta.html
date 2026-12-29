@@ -20,6 +20,7 @@
 <script src="js/avaliacao-fisica.js"></script>
 <script src="js/macros.js"></script>
 <script src="js/busca-inteligente.js?v=1"></script>
+<script src="js/dietas-padrao.js?v=1"></script>
 <style>
 :root{
   --bg:#0a0d13; --bg-2:#0d1119; --bg-3:#10151f; --bg-hover:#131a26; --bg-ativo:#1e2633;
@@ -178,6 +179,8 @@ const params = new URLSearchParams(window.location.search);
 const dietaIdParam = params.get('dieta_id');
 const clienteIdParam = params.get('cliente_id');
 const clienteNomeParam = params.get('cliente_nome');
+// Cópia ainda não salva: carrega a dieta de origem, mas grava uma nova.
+const copiarDeParam = dietaIdParam ? null : params.get('copiar_de');
 const app = document.getElementById('app');
 
 const MEAL_DEFS = [
@@ -218,6 +221,8 @@ let dietaMeta = '';
 let dietaObservacao = '';
 let dietaClienteId = clienteIdParam || '';
 let dietaHabilitado = true;
+let dietaPadrao = !clienteIdParam && params.get('padrao') === '1'; // modelo da biblioteca, nunca tem aluno
+let alunoExcluido = false; // dieta individual cujo aluno foi excluído: não vira padrão sozinha
 let refeicoes = {}; // key -> { nome, opcoes: [{ nome, itens: [] }] }
 let salvando = false;
 let erroMsg = '';
@@ -248,6 +253,8 @@ async function init() {
     link.href = 'aluno-detalhe.html?cliente_id=' + clienteIdParam + (clienteNomeParam ? '&cliente_nome=' + encodeURIComponent(clienteNomeParam) : '');
     link.textContent = '← Voltar pro aluno';
   }
+
+  if (dietaPadrao) document.getElementById('voltar-link').href = 'acervo.html?categoria=nutricao&tipo=cardapios';
 
   const { data: { user } } = await supabaseClient.auth.getUser();
   if (!user) return;
@@ -287,14 +294,23 @@ async function init() {
     metaEnergetica = { tmb, get, meta, fonte: usaCalorimetria ? 'calorimetria' : 'formula' };
   }
 
-  if (dietaId) {
-    const { data: dieta } = await supabaseClient.from('dietas').select('*').eq('id', dietaId).single();
+  const origemId = dietaId || copiarDeParam;
+  if (origemId) {
+    const { data: dieta } = await supabaseClient.from('dietas').select('*').eq('id', origemId).eq('trainer_id', userId).maybeSingle();
+    if (!dieta && copiarDeParam) {
+      app.innerHTML = '<div class="erro">Não encontramos a dieta que você quer copiar. Ela pode ter sido excluída.</div>';
+      return;
+    }
     if (dieta) {
       dietaNome = dieta.nome || '';
       dietaMeta = dieta.meta_calorica || '';
       dietaObservacao = dieta.observacoes || '';
-      dietaClienteId = dieta.cliente_id || '';
-      dietaHabilitado = dieta.habilitado !== false;
+      if (dietaId) {
+        dietaClienteId = dieta.cliente_id || '';
+        dietaHabilitado = dieta.habilitado !== false;
+        dietaPadrao = !!dieta.padrao;
+        alunoExcluido = !dieta.cliente_id && !dieta.padrao;
+      }
       dietaProteina = dieta.proteina_g != null ? dieta.proteina_g : null;
       dietaGordura = dieta.gordura_g != null ? dieta.gordura_g : null;
       dietaCarboidrato = dieta.carboidrato_g != null ? dieta.carboidrato_g : null;
@@ -402,7 +418,7 @@ function render() {
 
   const h = el('<div></div>');
   const hTop = el('<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;"></div>');
-  hTop.appendChild(el('<h1>' + (dietaId ? 'Editar dieta' : 'Criar nova dieta') + '</h1>'));
+  hTop.appendChild(el('<h1>' + (copiarDeParam ? 'Copiar dieta' : dietaPadrao ? (dietaId ? 'Editar dieta padrão' : 'Nova dieta padrão') : dietaId ? 'Editar dieta' : 'Criar nova dieta') + '</h1>'));
   if (metaEnergetica && metaEnergetica.tmb != null) {
     const rotuloBase = metaEnergetica.fonte === 'calorimetria' ? 'GER (calorimetria)' : 'TMB';
     const box = el('<div style="text-align:right;flex-shrink:0;"></div>');
@@ -426,12 +442,20 @@ function render() {
   h.appendChild(el('<div class="sub">Busque o alimento, escolha a quantidade em g, ml, unidade ou medida caseira e os macros são calculados automaticamente.</div>'));
   app.appendChild(h);
 
+  if (copiarDeParam || dietaPadrao) {
+    const aviso = el('<div style="background:#0d1119;border:1px solid #1a2130;border-left:3px solid #f97316;border-radius:12px;padding:14px 16px;margin-bottom:20px;font-size:13px;line-height:1.5;"></div>');
+    aviso.textContent = copiarDeParam
+      ? 'Esta é uma cópia e ainda não foi salva. Ajuste o que quiser e toque em “Salvar cópia”. A dieta original não muda.'
+      : 'Fica só na sua biblioteca, sem aluno. O que você mudar aqui não altera a dieta de quem já recebeu uma cópia.';
+    app.appendChild(aviso);
+  }
+
   if (dietaClienteId) {
     const nomeCliente = (clientes.find(c => c.id === dietaClienteId) || {}).nome || clienteNomeParam || 'aluno';
     const box = el('<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;background:#0d1119;border:1px solid #1a2130;border-radius:12px;padding:14px 16px;margin-bottom:20px;"></div>');
     box.appendChild(el(
       '<div><div style="font-size:13.5px;font-weight:700;">Visível para ' + nomeCliente + '</div>' +
-      '<div class="sub" style="margin:2px 0 0;">' + (dietaHabilitado ? 'O aluno já vê essa dieta no app dele.' : 'Oculta — o aluno não vê essa dieta até você habilitar.') + '</div></div>'
+      '<div class="sub" style="margin:2px 0 0;">' + (dietaHabilitado ? (copiarDeParam ? 'O aluno vai ver essa dieta assim que você salvar a cópia.' : 'O aluno já vê essa dieta no app dele.') : 'Oculta — o aluno não vê essa dieta até você habilitar.') + '</div></div>'
     ));
     const toggleBtn = el('<button type="button" class="toggle-switch' + (dietaHabilitado ? ' on' : '') + '"><span class="toggle-knob"></span></button>');
     toggleBtn.addEventListener('click', async () => {
@@ -468,8 +492,9 @@ function render() {
   app.appendChild(fieldRow);
 
   if (temMacrosAutomaticos) renderMacrosBlock(app);
+  else if (dietaPadrao || macrosSalvosOriginais) renderMacrosManuais(app);
 
-  if (!clienteIdParam) {
+  if (!clienteIdParam && !dietaPadrao) {
     const alunoField = el('<div class="field"></div>');
     alunoField.appendChild(el('<label>Aluno (opcional — sem escolher, fica como modelo na sua biblioteca)</label>'));
     const chipRow = el('<div class="chip-row"></div>');
@@ -524,10 +549,29 @@ function render() {
 
   if (erroMsg) app.appendChild(el('<div class="erro">' + erroMsg + '</div>'));
 
-  const salvarBtn = el('<button type="button" class="btn btn-primary btn-block" style="margin-top:16px;">' + (salvando ? 'Salvando…' : (dietaId ? 'Salvar alterações' : 'Criar dieta')) + '</button>');
+  const salvarBtn = el('<button type="button" class="btn btn-primary btn-block" style="margin-top:16px;">' + (salvando ? 'Salvando…' : (copiarDeParam ? 'Salvar cópia' : dietaId ? 'Salvar alterações' : dietaPadrao ? 'Criar dieta padrão' : 'Criar dieta')) + '</button>');
   salvarBtn.disabled = salvando;
   salvarBtn.addEventListener('click', salvarDieta);
   app.appendChild(salvarBtn);
+}
+
+// Sem anamnese não há meta calculada (dieta padrão, ou dieta de aluno aberta
+// pelo acervo): as metas salvas continuam à vista e editáveis em vez de se
+// perderem ao salvar.
+function renderMacrosManuais(container) {
+  const grid = el('<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:end;margin-bottom:14px;"></div>');
+  [
+    ['Meta de proteína (g)', dietaProteina, v => dietaProteina = v],
+    ['Meta de carboidrato (g)', dietaCarboidrato, v => dietaCarboidrato = v],
+    ['Meta de gordura (g)', dietaGordura, v => dietaGordura = v]
+  ].forEach(([label, valor, gravar]) => {
+    const f = el('<div><label>' + label + '</label><input type="number" min="0" step="any" placeholder="Opcional"></div>');
+    const input = f.querySelector('input');
+    input.value = valor != null ? valor : '';
+    input.addEventListener('input', () => gravar(input.value === '' ? null : Number(input.value)));
+    grid.appendChild(f);
+  });
+  container.appendChild(grid);
 }
 
 // Bloco "MACRONUTRIENTES" — só aparece quando dá pra calcular a meta
@@ -540,8 +584,8 @@ function renderMacrosBlock(container) {
 
   if (macrosBannerAberto) {
     const banner = el('<div style="background:#1a1206;border:1px solid #f97316;border-radius:10px;padding:12px 14px;margin-bottom:14px;"></div>');
-    banner.appendChild(el('<div style="font-size:13px;font-weight:700;color:#f97316;">Os dados do aluno foram alterados</div>'));
-    banner.appendChild(el('<div class="sub" style="margin:4px 0 10px;">A meta calórica, o objetivo ou a avaliação física mudaram desde que essa dieta foi salva — os macros atuais podem não bater mais com a sugestão.</div>'));
+    banner.appendChild(el('<div style="font-size:13px;font-weight:700;color:#f97316;">' + (copiarDeParam ? 'As metas da dieta copiada são diferentes das deste aluno' : 'Os dados do aluno foram alterados') + '</div>'));
+    banner.appendChild(el('<div class="sub" style="margin:4px 0 10px;">' + (copiarDeParam ? 'Você pode manter os macros da dieta original ou usar os sugeridos para este aluno. Os alimentos e as quantidades não mudam.' : 'A meta calórica, o objetivo ou a avaliação física mudaram desde que essa dieta foi salva — os macros atuais podem não bater mais com a sugestão.') + '</div>'));
     const btnRow = el('<div style="display:flex;gap:8px;"></div>');
     const manterBtn = el('<button type="button" class="btn btn-secondary" style="flex:1;">Manter atuais</button>');
     manterBtn.addEventListener('click', () => { macrosBannerAberto = false; render(); });
@@ -714,7 +758,24 @@ function renderOpcao(mealKey, refeicao, opcao, oi) {
 
 async function salvarDieta() {
   if (!dietaNome.trim()) { erroMsg = 'Dê um nome pra dieta.'; render(); return; }
+  if (salvando) return;
   salvando = true; erroMsg = ''; render();
+
+  // Cópia visível por cima de uma dieta ativa trocaria a dieta do aluno sem
+  // aviso (o app dele mostra a habilitada mais recente) — pergunta antes.
+  let ativasIds = [];
+  let habilitadoFinal = dietaHabilitado;
+  if (copiarDeParam && dietaClienteId && dietaHabilitado) {
+    const { data: ativas, error: erroAtivas } = await supabaseClient.from('dietas').select('id, nome').eq('cliente_id', dietaClienteId).eq('habilitado', true).order('created_at', { ascending: false });
+    if (erroAtivas) { salvando = false; erroMsg = erroAtivas.message; render(); return; }
+    if (ativas.length) {
+      const nomeAluno = (clientes.find(c => c.id === dietaClienteId) || {}).nome || clienteNomeParam || 'O aluno';
+      const escolha = await DietasPadrao.perguntarDietaAtiva(nomeAluno, ativas[0].nome);
+      if (!escolha) { salvando = false; render(); return; }
+      if (escolha === 'substituir') ativasIds = ativas.map(a => a.id);
+      else habilitadoFinal = false;
+    }
+  }
 
   const refeicoesArr = MEAL_DEFS
     .filter(def => refeicoes[def.key])
@@ -728,12 +789,13 @@ async function salvarDieta() {
     nome: dietaNome.trim(),
     cliente_id: dietaClienteId || null,
     meta_calorica: temMacrosAutomaticos ? (Math.round(metaEnergetica.meta) + ' kcal') : (dietaMeta.trim() || null),
-    proteina_g: temMacrosAutomaticos ? macrosFmt(dietaProteina) : null,
-    gordura_g: temMacrosAutomaticos ? macrosFmt(dietaGordura) : null,
-    carboidrato_g: temMacrosAutomaticos ? macrosFmt(dietaCarboidrato) : null,
+    proteina_g: temMacrosAutomaticos ? macrosFmt(dietaProteina) : dietaProteina,
+    gordura_g: temMacrosAutomaticos ? macrosFmt(dietaGordura) : dietaGordura,
+    carboidrato_g: temMacrosAutomaticos ? macrosFmt(dietaCarboidrato) : dietaCarboidrato,
     observacoes: dietaObservacao.trim() || null,
     refeicoes: refeicoesArr,
-    habilitado: dietaHabilitado
+    habilitado: habilitadoFinal,
+    padrao: !dietaClienteId && !alunoExcluido
   };
 
   let error, saved;
@@ -746,10 +808,16 @@ async function salvarDieta() {
 
   if (error) { salvando = false; erroMsg = error.message; render(); return; }
 
+  // A nova já vale (é a mais recente); aqui só tira as antigas de vista.
+  if (ativasIds.length) {
+    const { error: erroOcultar } = await supabaseClient.from('dietas').update({ habilitado: false }).in('id', ativasIds);
+    if (erroOcultar) alert('A cópia foi salva e já é a dieta do aluno, mas a dieta anterior continuou marcada como visível. Você pode ocultá-la em Editar.');
+  }
+
   if (clienteIdParam) {
     window.location.href = 'aluno-detalhe.html?cliente_id=' + clienteIdParam + (clienteNomeParam ? '&cliente_nome=' + encodeURIComponent(clienteNomeParam) : '') + '&tab=dieta';
   } else {
-    window.location.href = 'acervo.html?categoria=nutricao&tipo=minhasDietas';
+    window.location.href = 'acervo.html?categoria=nutricao&tipo=' + (payload.padrao ? 'cardapios' : 'minhasDietas');
   }
 }
 

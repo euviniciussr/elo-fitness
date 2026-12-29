@@ -26,6 +26,7 @@
 <script src="js/avaliacao-pdf.js"></script>
 <script src="js/fotos-evolucao.js?v=4"></script>
 <script src="js/macros.js"></script>
+<script src="js/dietas-padrao.js?v=1"></script>
 <style>
 :root{
   --bg:#0a0d13; --bg-2:#0d1119; --bg-3:#10151f; --bg-hover:#131a26; --bg-ativo:#1e2633;
@@ -185,7 +186,7 @@ textarea{resize:vertical;min-height:52px;}
 .dt-tag{display:inline-block;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;margin-left:8px;vertical-align:2px;}
 .dt-tag.on{background:rgba(74,222,128,.12);color:#4ade80;}
 .dt-tag.off{background:rgba(250,204,21,.12);color:#facc15;}
-.dt-acoes{display:flex;gap:8px;}
+.dt-acoes{display:flex;gap:8px;flex-wrap:wrap;}
 .dt-acoes .btn{padding:8px 14px;font-size:13px;}
 .dt-del{background:none;border:1px solid rgba(248,113,113,.35);color:#f87171;border-radius:10px;font-family:inherit;font-size:13px;font-weight:700;padding:8px 14px;cursor:pointer;}
 .dt-macros{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0 6px;}
@@ -2207,6 +2208,12 @@ function renderDietaTab(container) {
       '<div class="dt-sub">' + (d.meta_calorica ? 'Meta: ' + esc(d.meta_calorica) : 'Meta calórica não definida') + ' · ' + refeicoesD.length + (refeicoesD.length === 1 ? ' refeição' : ' refeições') + '</div></div></div>');
     const acoes = el('<div class="dt-acoes"></div>');
     acoes.appendChild(el('<a class="btn btn-outline" href="' + montarDietaUrl(d.id) + '">Editar</a>'));
+    const copiarBtn = el('<button type="button" class="btn btn-secondary">Copiar dieta</button>');
+    copiarBtn.addEventListener('click', () => DietasPadrao.atribuir({ dieta: d, trainerId: userId, excluirAlunoId: clienteIdParam }));
+    acoes.appendChild(copiarBtn);
+    const padraoBtn = el('<button type="button" class="btn btn-secondary">Salvar como padrão</button>');
+    padraoBtn.addEventListener('click', () => DietasPadrao.salvarComoPadrao({ dieta: d }));
+    acoes.appendChild(padraoBtn);
     const delBtn = el('<button type="button" class="dt-del">Excluir</button>');
     delBtn.addEventListener('click', async () => {
       if (!window.confirm('Excluir a dieta "' + d.nome + '"?')) return;
@@ -2252,6 +2259,16 @@ function renderDietaTab(container) {
 
   const novoBtn = el('<a class="btn btn-outline btn-block" style="margin-top:6px;display:block;text-align:center;" href="' + montarDietaUrl() + '">+ Criar dieta</a>');
   container.appendChild(novoBtn);
+
+  const usarPadraoBtn = el('<button type="button" class="btn btn-secondary btn-block" style="margin-top:10px;">Usar dieta padrão</button>');
+  usarPadraoBtn.addEventListener('click', () => DietasPadrao.escolherPadrao({
+    trainerId: userId, aluno: { id: clienteIdParam, nome: cliente.nome || 'aluno' },
+    onFeito: async () => {
+      const { data } = await supabaseClient.from('dietas').select('*').eq('cliente_id', clienteIdParam).order('created_at', { ascending: false });
+      if (data) { dietaList = data; render(); }
+    }
+  }));
+  container.appendChild(usarPadraoBtn);
 }
 
 // ---------- CARDIO ----------

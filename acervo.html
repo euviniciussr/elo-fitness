@@ -18,6 +18,7 @@
 <script src="js/exercicios-personalizados.js?v=1"></script>
 <script src="js/busca-inteligente.js?v=1"></script>
 <script src="js/categorias-exercicio.js?v=1"></script>
+<script src="js/dietas-padrao.js?v=1"></script>
 <script src="assets/acervo/0deb736f-e88b-4758-a37c-0cf7cb7d61d8.js"></script>
 </head>
 <body>
@@ -318,7 +319,7 @@ a{color:#f97316;text-decoration:none;}a:hover{color:#fb923c;}
     <header style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0;border-bottom:1px solid #171d29;margin-bottom:18px;flex-wrap:wrap;">
       <div>
         <h1 style="margin:0;font-size:24px;font-weight:800;">Acervo</h1>
-        <div style="font-size:13px;color:#9aa4b2;margin-top:5px;">Tudo que você monta uma vez e reaproveita: exercícios, treinos, alimentos e cardápios</div>
+        <div style="font-size:13px;color:#9aa4b2;margin-top:5px;">Tudo que você monta uma vez e reaproveita: exercícios, treinos, alimentos e dietas</div>
       </div>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <sc-if value="{{ isAlimentos }}" hint-placeholder-val="{{ true }}">
@@ -617,7 +618,7 @@ a{color:#f97316;text-decoration:none;}a:hover{color:#fb923c;}
     <section style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
       <div style="display:flex;align-items:center;gap:8px;background:#10151f;border:1px solid #1a2130;border-radius:10px;padding:10px 15px;flex:1 1 280px;min-width:0;">
         <svg width="15" height="15" sc-camel-view-box="0 0 24 24" fill="none" stroke="#4a5364" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="m21 21-4.3-4.3"></path></svg>
-        <input value="{{ buscaGeral }}" sc-camel-on-input="{{ onBuscaGeralChange }}" placeholder="Buscar em todo o acervo — exercício, treino, alimento, cardápio…" style="flex:1;background:transparent;border:none;outline:none;color:#e5e9f0;font-family:inherit;font-size:13px;min-width:0;">
+        <input value="{{ buscaGeral }}" sc-camel-on-input="{{ onBuscaGeralChange }}" placeholder="Buscar em todo o acervo — exercício, treino, alimento, dieta…" style="flex:1;background:transparent;border:none;outline:none;color:#e5e9f0;font-family:inherit;font-size:13px;min-width:0;">
         <span style="font-size:11px;color:#4a5364;border:1px solid #1e2633;padding:2px 7px;border-radius:5px;">⌘K</span>
       </div>
       <div style="display:flex;background:#0d1119;border:1px solid #1e2633;border-radius:10px;padding:3px;">
@@ -725,6 +726,13 @@ a{color:#f97316;text-decoration:none;}a:hover{color:#fb923c;}
                       <sc-if value="{{ i.podeEditar }}" hint-placeholder-val="{{ true }}">
                         <span sc-camel-on-click="{{ i.onEditar }}" style="font-size:11.5px;font-weight:700;color:#f97316;cursor:pointer;">✎ Editar</span>
                       </sc-if>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ i.temAcoesDieta }}" hint-placeholder-val="{{ false }}">
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;width:100%;">
+                      <button sc-camel-on-click="{{ i.onAtribuir }}" style="flex:1 1 100%;background:rgba(249,115,22,.12);border:1px solid rgba(249,115,22,.35);color:#f97316;font-family:inherit;font-size:12.5px;font-weight:700;padding:9px 12px;border-radius:9px;cursor:pointer;">{{ i.atribuirLabel }}</button>
+                      <button sc-camel-on-click="{{ i.onEditarDieta }}" style="flex:1;background:#131a26;border:1px solid #1e2633;color:#9aa4b2;font-family:inherit;font-size:12px;font-weight:700;padding:8px 10px;border-radius:9px;cursor:pointer;">Editar</button>
+                      <button sc-camel-on-click="{{ i.onCopiarPadrao }}" style="flex:1;white-space:nowrap;background:#131a26;border:1px solid #1e2633;color:#9aa4b2;font-family:inherit;font-size:12px;font-weight:700;padding:8px 10px;border-radius:9px;cursor:pointer;">{{ i.copiarPadraoLabel }}</button>
                     </div>
                   </sc-if>
                 </div>
@@ -859,7 +867,8 @@ class Component extends DCLogic {
     else if (tipo === 'formulas') this.openFormulaModal();
     else if (tipo === 'refeicoes') this.openRefeicaoModal();
     else if (tipo === 'tecnicas') this.openTecnicaModal();
-    else if (tipo === 'cardapios' || tipo === 'minhasDietas') window.location.href = 'montar-dieta.html';
+    else if (tipo === 'cardapios') window.location.href = 'montar-dieta.html?padrao=1';
+    else if (tipo === 'minhasDietas') window.location.href = 'montar-dieta.html';
   }
 
   // Exercício da plataforma aberto por quem não é admin: o mesmo formulário,
@@ -1099,17 +1108,25 @@ class Component extends DCLogic {
       nome: d.nome, meta: d.meta_calorica || 'Meta calórica não definida',
       tags: [(d.refeicoes || []).length + ' refeições'], uso: '', border: '#1a2130',
       mostrarUsar: false, temAcoesExercicio: false,
-      flag: cliente ? ('com ' + cliente) : 'modelo',
-      flagColor: cliente ? '#3b82f6' : '#9aa4b2',
-      flagBg: cliente ? 'rgba(59,130,246,.12)' : '#131a26',
+      // Dieta sem aluno e sem ser padrão = o aluno dela foi excluído.
+      flag: d.padrao ? 'padrão' : (cliente ? ('com ' + cliente) : 'aluno excluído'),
+      flagColor: d.padrao ? '#f97316' : (cliente ? '#3b82f6' : '#9aa4b2'),
+      flagBg: d.padrao ? 'rgba(249,115,22,.1)' : (cliente ? 'rgba(59,130,246,.12)' : '#131a26'),
+      temAcoesDieta: true,
+      atribuirLabel: d.padrao ? 'Atribuir a alunos' : 'Copiar para outro aluno',
+      copiarPadraoLabel: d.padrao ? 'Duplicar' : 'Salvar como padrão',
+      onAtribuir: (e) => { e.stopPropagation(); DietasPadrao.atribuir({ dieta: d, trainerId: this.state.userId, excluirAlunoId: d.cliente_id, onFeito: () => this.loadAcervo() }); },
+      onCopiarPadrao: (e) => { e.stopPropagation(); DietasPadrao.salvarComoPadrao({ dieta: d, duplicar: d.padrao, onFeito: () => this.loadAcervo() }); },
+      onEditarDieta: (e) => { e.stopPropagation(); window.location.href = 'montar-dieta.html?dieta_id=' + d.id; },
       onClick: () => { window.location.href = 'montar-dieta.html?dieta_id=' + d.id; },
-      onDelete: (e) => { e.stopPropagation(); this.onDeleteDieta(d.id, d.nome); }
+      onDelete: (e) => { e.stopPropagation(); this.onDeleteDieta(d); }
     };
   }
 
-  async onDeleteDieta(id, nome) {
-    if (!window.confirm('Excluir "' + nome + '"?')) return;
-    await supabaseClient.from('dietas').delete().eq('id', id);
+  async onDeleteDieta(d) {
+    if (!window.confirm('Excluir "' + d.nome + '"?' + (d.padrao ? ' Os alunos que já receberam essa dieta continuam com a cópia deles.' : ''))) return;
+    const { error } = await supabaseClient.from('dietas').delete().eq('id', d.id);
+    if (error) alert('Não foi possível excluir: ' + error.message);
     this.loadAcervo();
   }
 
@@ -1378,9 +1395,9 @@ class Component extends DCLogic {
       nutricao: [
         ['alimentos', '', 'Alimentos', this.state.alimentosDb.length],
         ['formulas', '', 'Fórmulas', this.state.formulasDb.length],
-        ['cardapios', '', 'Cardápios', this.state.dietasDb.filter(d => !d.cliente_id).length],
-        ['refeicoes', '', 'Refeições predefinidas', this.state.refeicoesPredefinidasDb.length],
-        ['minhasDietas', '', 'Minhas Dietas', this.state.dietasDb.length]
+        ['cardapios', '', 'Dietas padrão', this.state.dietasDb.filter(d => d.padrao).length],
+        ['minhasDietas', '', 'Dietas dos alunos', this.state.dietasDb.filter(d => !d.padrao).length],
+        ['refeicoes', '', 'Refeições predefinidas', this.state.refeicoesPredefinidasDb.length]
       ]
     };
     const lista = TIPOS[cat];
@@ -1469,7 +1486,7 @@ class Component extends DCLogic {
         onDelete: (e) => { e.stopPropagation(); this.onDeleteFormula(f.id, f.nome); },
         onClick: () => this.openFormulaModal(f)
       })),
-      cardapios: this.state.dietasDb.filter(d => !d.cliente_id && combinaBusca(d.nome)).map(d => this.dietaParaCard(d)),
+      cardapios: this.state.dietasDb.filter(d => d.padrao && combinaBusca(d.nome)).map(d => this.dietaParaCard(d)),
       refeicoes: this.state.refeicoesPredefinidasDb.filter(r => combinaBusca(r.nome)).map(r => ({
         icon: '', iconBg: 'rgba(74,222,128,.12)',
         nome: r.nome, meta: (r.itens || []).map(i => i.descricao).join(', ') || 'Sem itens', tags: [], uso: '', border: '#1a2130',
@@ -1477,7 +1494,7 @@ class Component extends DCLogic {
         onDelete: (e) => { e.stopPropagation(); this.onDeleteRefeicao(r.id, r.nome); },
         onClick: () => this.openRefeicaoModal(r)
       })),
-      minhasDietas: this.state.dietasDb.filter(d => combinaBusca(d.nome)).map(d => this.dietaParaCard(d))
+      minhasDietas: this.state.dietasDb.filter(d => !d.padrao && combinaBusca(d.nome + ' ' + ((this.state.clientesDb.find(c => c.id === d.cliente_id) || {}).nome || ''))).map(d => this.dietaParaCard(d))
     };
 
     const alimentos = BuscaInteligente.filtrar(this.state.alimentosDb, this.state.buscaAlimentos, a => a.nome + ' ' + (a.brand_name || ''))
@@ -1505,7 +1522,7 @@ class Component extends DCLogic {
     const novoLabel = {
       exercicios: 'Novo exercício', tecnicas: 'Nova técnica', treinos: 'Novo treino',
       predefinidos: 'Novo modelo', cardio: 'Novo plano de cardio', alimentos: 'Novo alimento',
-      formulas: 'Nova fórmula', cardapios: 'Novo cardápio', refeicoes: 'Nova refeição'
+      formulas: 'Nova fórmula', cardapios: 'Nova dieta padrão', minhasDietas: 'Nova dieta', refeicoes: 'Nova refeição'
     };
 
     const limpeza = {
