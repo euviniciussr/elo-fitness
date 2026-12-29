@@ -2,6 +2,7 @@
 // CardTreino.abrir({ titulo, subtitulo, aluno, data, duracaoSeg, exercicios,
 //   series, volumeKg, treinosMes, fotoUrl }) abre um modal com a prévia, troca
 // de foto, compartilhar (Web Share com arquivo → Instagram/WhatsApp) e baixar.
+// aoMudarTempo(seg) avisa quando o aluno corrige o tempo no card.
 (function () {
   const W = 1080, H = 1920;
   const LARANJA = '#f97316';
@@ -165,14 +166,18 @@
   async function abrir(d) {
     d = Object.assign({ exercicios: 0, series: 0, volumeKg: 0, treinosMes: 0, duracaoSeg: 0, data: new Date() }, d || {});
     const btn = 'background:#131a26;border:1px solid #1e2633;color:#c7ccd6;font-family:inherit;font-size:13px;font-weight:700;padding:12px;border-radius:11px;cursor:pointer;box-sizing:border-box;';
+    // 16px: abaixo disso o iPhone dá zoom na página ao tocar no campo.
+    const campoTempo = (a, rotulo) => '<input type="text" inputmode="numeric" maxlength="3" data-a="' + a + '" aria-label="' + rotulo + '" placeholder="0" style="width:46px;height:34px;background:#0b0e14;border:1px solid #2a3444;border-radius:8px;color:#fff;font-family:inherit;font-size:16px;font-weight:800;text-align:center;outline:none;padding:0;box-sizing:border-box;">';
     const ov = el(
       '<div style="position:fixed;top:0;left:0;width:100%;height:100%;z-index:9999;background:rgba(3,5,8,.95);overflow-y:auto;-webkit-overflow-scrolling:touch;font-family:\'Plus Jakarta Sans\',sans-serif;box-sizing:border-box;">' +
         '<button type="button" data-a="fechar" aria-label="Fechar" style="position:fixed;top:10px;right:12px;z-index:2;background:rgba(0,0,0,.4);border:none;border-radius:50%;width:40px;height:40px;color:#e5e9f0;font-size:28px;line-height:1;cursor:pointer;">×</button>' +
         '<div style="width:100%;max-width:400px;margin:0 auto;padding:14px 16px 20px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:12px;">' +
           '<div style="font-size:13px;font-weight:800;color:#e5e9f0;letter-spacing:.04em;padding-top:4px;">COMPARTILHE SEU TREINO</div>' +
-          '<canvas width="' + W + '" height="' + H + '" style="display:block;margin:0 auto;height:min(calc(100vh - 250px),calc((100vw - 32px) * 16 / 9),640px);height:min(calc(100dvh - 250px),calc((100vw - 32px) * 16 / 9),640px);min-height:320px;width:auto;max-width:100%;aspect-ratio:9/16;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.6);background:#0b0e14;"></canvas>' +
-          '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;width:100%;">' +
-            '<label style="' + btn + 'display:flex;align-items:center;justify-content:center;gap:4px;">⏱<input type="number" inputmode="numeric" min="0" max="600" data-a="tempo" placeholder="min" style="width:42px;background:none;border:none;color:#fff;font-family:inherit;font-size:13px;font-weight:800;text-align:center;outline:none;padding:0;">min</label>' +
+          '<canvas width="' + W + '" height="' + H + '" style="display:block;margin:0 auto;height:min(calc(100vh - 350px),calc((100vw - 32px) * 16 / 9),640px);height:min(calc(100dvh - 350px),calc((100vw - 32px) * 16 / 9),640px);min-height:320px;width:auto;max-width:100%;aspect-ratio:9/16;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.6);background:#0b0e14;"></canvas>' +
+          '<div data-a="tempobox" style="' + btn + 'width:100%;padding:7px 12px;display:flex;align-items:center;justify-content:center;gap:7px;cursor:default;">⏱ Tempo de treino' +
+            campoTempo('horas', 'Horas') + 'h' + campoTempo('minutos', 'Minutos') + 'min' +
+          '</div>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;">' +
             '<label style="' + btn + 'text-align:center;"><span data-a="fotolabel">Foto</span><input type="file" accept="image/*" data-a="foto" style="display:none;"></label>' +
             '<button type="button" data-a="baixar" style="' + btn + '">Baixar</button>' +
           '</div>' +
@@ -200,17 +205,29 @@
       const g = ++geracao; arquivo = null;
       canvas.toBlob((b) => { if (g === geracao && b) arquivo = new File([b], 'treino-elo-fitness.png', { type: 'image/png' }); }, 'image/png');
     };
-    const tempo = q('tempo');
-    if (d.duracaoSeg > 0) tempo.value = Math.round(d.duracaoSeg / 60);
+    const horas = q('horas'), minutos = q('minutos');
+    const preencherTempo = () => {
+      const m = Math.round(d.duracaoSeg / 60);
+      horas.value = m ? Math.floor(m / 60) : '';
+      minutos.value = m ? String(m % 60).padStart(2, '0') : '';
+    };
+    preencherTempo();
     if (d.tempoIncerto) {
-      tempo.parentElement.style.borderColor = LARANJA;
+      q('tempobox').style.borderColor = LARANJA;
       q('dica').innerHTML = '<b style="color:' + LARANJA + ';">' + (d.duracaoSeg > 0 ? 'Confira o tempo do treino' : 'Coloque o tempo do treino') + '</b> no campo ⏱ antes de compartilhar.';
     }
-    tempo.oninput = () => {
-      const m = parseInt(tempo.value, 10);
-      d.duracaoSeg = m > 0 && m <= 600 ? m * 60 : 0;
-      redesenhar();
-    };
+    [horas, minutos].forEach((campo) => {
+      campo.onfocus = () => campo.select();
+      campo.oninput = () => {
+        campo.value = campo.value.replace(/\D/g, '');
+        const m = (parseInt(horas.value, 10) || 0) * 60 + (parseInt(minutos.value, 10) || 0);
+        d.duracaoSeg = Math.min(m, 600) * 60;
+        redesenhar();
+        if (d.aoMudarTempo) d.aoMudarTempo(d.duracaoSeg);
+      };
+      // Quem digita 75 nos minutos vê 1h15 ao sair do campo.
+      campo.onblur = preencherTempo;
+    });
     redesenhar();
 
     q('foto').onchange = async (e) => {

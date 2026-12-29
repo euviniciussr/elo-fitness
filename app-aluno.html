@@ -24,7 +24,8 @@
 <script src="js/avaliacao-pdf.js"></script>
 <script src="js/fotos-evolucao.js?v=4"></script>
 <script src="js/foto-perfil.js?v=2"></script>
-<script src="js/card-treino.js?v=5"></script>
+<script src="js/card-treino.js?v=6"></script>
+<script src="js/cronometro-treino.js?v=1"></script>
 <script src="assets/app-aluno/64d5e401-7786-420f-9671-63290da489fe.js"></script>
 </head>
 <body>
@@ -527,6 +528,9 @@ aside + * table{display:block!important;overflow-x:auto!important}
                     <sc-if value="{{ dv.isHoje }}" hint-placeholder-val="{{ false }}">
                       <span style="font-size:10px;font-weight:800;color:#f97316;background:rgba(249,115,22,.12);padding:3px 8px;border-radius:6px;text-transform:uppercase;letter-spacing:.03em;">hoje</span>
                     </sc-if>
+                    <sc-if value="{{ dv.emAndamento }}" hint-placeholder-val="{{ false }}">
+                      <span style="font-size:10px;font-weight:800;color:#4ade80;background:rgba(74,222,128,.12);padding:3px 8px;border-radius:6px;text-transform:uppercase;letter-spacing:.03em;">em andamento</span>
+                    </sc-if>
                   </div>
                   <div style="font-size:12px;color:#9aa4b2;margin-top:4px;">{{ dv.subtitulo }}</div>
                 </div>
@@ -552,6 +556,29 @@ aside + * table{display:block!important;overflow-x:auto!important}
                 </div>
                 <sc-if value="{{ dv.semExercicios }}" hint-placeholder-val="{{ false }}">
                   <div style="font-size:12.5px;color:#66707e;">Seu personal ainda não adicionou exercícios nesta divisão.</div>
+                </sc-if>
+                <sc-if value="{{ dv.cronoPodeIniciar }}" hint-placeholder-val="{{ false }}">
+                  <button type="button" sc-camel-on-click="{{ dv.onIniciarCrono }}" style="margin-bottom:14px;width:100%;background:linear-gradient(135deg,#f97316,#ea580c);border:none;color:#fff;font-family:inherit;font-size:14px;font-weight:800;padding:14px;border-radius:12px;cursor:pointer;letter-spacing:.02em;">▶ INICIAR TREINO</button>
+                </sc-if>
+                <sc-if value="{{ dv.cronoAtivo }}" hint-placeholder-val="{{ false }}">
+                  <div style="position:sticky;top:8px;z-index:20;margin-bottom:14px;background:#10151f;border:1px solid {{ dv.cronoBorda }};border-radius:14px;padding:12px 16px;box-shadow:0 8px 24px rgba(0,0,0,.3);">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+                      <div style="min-width:0;">
+                        <div style="font-size:11px;font-weight:800;color:{{ dv.cronoCor }};text-transform:uppercase;letter-spacing:.04em;">{{ dv.cronoStatus }}</div>
+                        <div data-crono="1" style="font-size:24px;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums;min-height:29px;"></div>
+                      </div>
+                      <button type="button" sc-camel-on-click="{{ dv.onPausarCrono }}" style="flex-shrink:0;background:{{ dv.cronoBotaoBg }};border:1px solid {{ dv.cronoBotaoBorda }};color:{{ dv.cronoBotaoCor }};font-family:inherit;font-size:13px;font-weight:800;padding:11px 18px;border-radius:10px;cursor:pointer;">{{ dv.cronoBotao }}</button>
+                    </div>
+                    <sc-if value="{{ dv.cronoParado }}" hint-placeholder-val="{{ false }}">
+                      <div style="border-top:1px solid #1a2130;margin-top:10px;padding-top:10px;">
+                        <div style="font-size:12.5px;color:#9aa4b2;line-height:1.5;margin-bottom:9px;">{{ dv.cronoPergunta }}</div>
+                        <div style="display:flex;gap:8px;">
+                          <button type="button" sc-camel-on-click="{{ dv.onContarParado }}" style="flex:1;background:rgba(249,115,22,.12);border:1px solid rgba(249,115,22,.35);color:#f97316;font-family:inherit;font-size:12.5px;font-weight:700;padding:10px;border-radius:9px;cursor:pointer;">Sim, contar</button>
+                          <button type="button" sc-camel-on-click="{{ dv.onDescontarParado }}" style="flex:1;background:#131a26;border:1px solid #1e2633;color:#c7ccd6;font-family:inherit;font-size:12.5px;font-weight:700;padding:10px;border-radius:9px;cursor:pointer;">Não, descontar</button>
+                        </div>
+                      </div>
+                    </sc-if>
+                  </div>
                 </sc-if>
                 <div style="display:flex;flex-direction:column;gap:12px;">
                   <sc-for list="{{ dv.gruposExercicios }}" as="g" hint-placeholder-count="4">
@@ -1398,6 +1425,7 @@ class Component extends DCLogic {
     this.loadNotificacoes();
     this.loadFotoPerfil();
     this._restaurarDescanso();
+    this._ligarCrono();
   }
 
   // Foto de perfil do aluno: caminho no Storage fica no user_metadata da
@@ -1725,6 +1753,7 @@ class Component extends DCLogic {
     const exerciciosFeitos = { ...this.state.exerciciosFeitos };
     if (jaFeito) delete exerciciosFeitos[treinoExercicioId]; else exerciciosFeitos[treinoExercicioId] = true;
     this.setState({ exerciciosFeitos });
+    if (!jaFeito) this._sinalCrono(treinoExercicioId);
     const hoje = dataLocalStr();
     if (jaFeito) {
       await supabaseClient.from('treino_exercicio_execucoes').delete()
@@ -1748,6 +1777,7 @@ class Component extends DCLogic {
     if (jaFeita) delete seriesFeitas[key]; else seriesFeitas[key] = true;
     this.setState({ seriesFeitas });
     if (!jaFeita) {
+      this._sinalCrono(treinoExercicioId);
       const te = this.state.exerciciosDoTreino.find(x => x.id === treinoExercicioId);
       const segundos = te ? (te.descanso_segundos > 0 ? te.descanso_segundos : parseDescansoSegundos(te.intervalo_descanso)) : null;
       if (segundos > 0) this.iniciarDescanso(treinoExercicioId, segundos);
@@ -1856,6 +1886,46 @@ class Component extends DCLogic {
     this.setState({ descansoAtivo: null });
   }
 
+  // Cronômetro do treino (js/cronometro-treino.js). O relógio é escrito direto
+  // no elemento [data-crono]: redesenhar a tela inteira a cada segundo, por
+  // uma hora, gastaria bateria à toa. setState só quando o estado muda.
+  _cronometro() {
+    if (!this._crono && this.state.clienteId) this._crono = CronometroTreino.criar(this.state.clienteId);
+    return this._crono;
+  }
+
+  _acaoCrono(acao, treinoId, extra) {
+    const c = this._cronometro();
+    if (!c) return;
+    c[acao](treinoId, dataLocalStr(), Date.now(), extra);
+    this.setState({});
+    this._tickCrono();
+  }
+
+  _tickCrono() {
+    const id = this.state.treinoSelecionadoId, c = this._cronometro();
+    const v = id && c ? c.ver(id, dataLocalStr(), Date.now()) : null;
+    const alvo = document.querySelector('[data-crono]');
+    if (alvo && v) {
+      const s = Math.floor(v.ms / 1000), dois = n => String(n).padStart(2, '0');
+      const txt = (s >= 3600 ? Math.floor(s / 3600) + ':' + dois(Math.floor(s % 3600 / 60)) : Math.floor(s / 60)) + ':' + dois(s % 60);
+      if (alvo.textContent !== txt) alvo.textContent = txt;
+    }
+    const parado = !!(v && v.parado);
+    if (parado !== !!this._cronoParado) { this._cronoParado = parado; this.setState({}); }
+  }
+
+  _ligarCrono() {
+    setInterval(() => this._tickCrono(), 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this._tickCrono(); });
+  }
+
+  // Marcar série/exercício também liga o cronômetro e tira da pausa.
+  _sinalCrono(treinoExercicioId) {
+    const te = this.state.exerciciosDoTreino.find(x => x.id === treinoExercicioId);
+    if (te) this._acaoCrono('atividade', te.treino_id);
+  }
+
   // Finaliza um treino específico (upsert por dia — clicar de novo no mesmo
   // dia só atualiza, nunca duplica nem apaga o histórico de outros dias).
   async onFinalizarTreinoEspecifico(treinoId) {
@@ -1866,6 +1936,7 @@ class Component extends DCLogic {
     const desde90 = new Date(); desde90.setDate(desde90.getDate() - 90);
     const { data: execucoes } = await supabaseClient.from('treino_execucoes').select('*').eq('cliente_id', this.state.clienteId).gte('data', dataLocalStr(desde90));
     this.setState({ execucoes: execucoes || [] });
+    this._acaoCrono('finalizar', treinoId);
     return true;
   }
 
@@ -1877,6 +1948,7 @@ class Component extends DCLogic {
     const { error } = await supabaseClient.from('treino_execucoes').delete()
       .eq('cliente_id', this.state.clienteId).eq('treino_id', treinoId).eq('data', hoje);
     if (error) { alert('Não foi possível desfazer: ' + error.message); return; }
+    this._acaoCrono('reabrir', treinoId);
     const ids = this.state.exerciciosDoTreino.filter(te => te.treino_id === treinoId).map(te => te.id);
     if (ids.length) {
       await supabaseClient.from('treino_exercicio_execucoes').delete().in('treino_exercicio_id', ids).eq('data', hoje);
@@ -1889,8 +1961,8 @@ class Component extends DCLogic {
     });
   }
 
-  // Card de story do treino do dia. O tempo sai das marcações de hoje
-  // (CardTreino.calcularDuracao, js/card-treino.js).
+  // Card de story do treino do dia. O tempo sai do cronômetro; sem ele (outro
+  // aparelho, nunca iniciou), das marcações de hoje (CardTreino.calcularDuracao).
   async onCompartilharTreino(treinoId) {
     if (typeof CardTreino === 'undefined') return;
     const hoje = dataLocalStr();
@@ -1898,10 +1970,11 @@ class Component extends DCLogic {
     const itens = this.state.exerciciosDoTreino.filter(te => te.treino_id === treinoId);
     const ids = itens.map(te => te.id);
     const exec = this.state.execucoes.find(ex => ex.treino_id === treinoId && ex.data === hoje);
-    let series = 0, volumeKg = 0, exercicios = 0;
+    let series = 0, previstas = 0, volumeKg = 0, exercicios = 0;
     itens.forEach(te => {
       const linhas = expandirSeriesLinhas((te.series || '').split('\n').map(s => s.trim()).filter(Boolean));
       let feitasEx = 0;
+      previstas += linhas.length;
       linhas.forEach((linha, si) => {
         const key = te.id + '_' + si;
         if (!this.state.seriesFeitas[key]) return;
@@ -1925,7 +1998,11 @@ class Component extends DCLogic {
       if (feitasEx > 0 || this.state.exerciciosFeitos[te.id]) exercicios++;
     });
     let duracaoSeg = 0, tempoIncerto = true;
-    if (ids.length) {
+    const crono = this._cronometro();
+    const cronometrado = crono && crono.resultado(treinoId, hoje, series, previstas);
+    if (cronometrado) {
+      duracaoSeg = cronometrado.seg; tempoIncerto = cronometrado.incerto;
+    } else if (ids.length) {
       const [{ data: s1 }, { data: s2 }] = await Promise.all([
         supabaseClient.from('treino_serie_execucoes').select('created_at').in('treino_exercicio_id', ids).eq('data', hoje),
         supabaseClient.from('treino_exercicio_execucoes').select('created_at').in('treino_exercicio_id', ids).eq('data', hoje)
@@ -1944,7 +2021,8 @@ class Component extends DCLogic {
     CardTreino.abrir({
       titulo: tr.nome || 'Treino',
       aluno: this.state.alunoNomeCompleto || this.state.alunoNome || '',
-      data: new Date(), duracaoSeg, tempoIncerto, exercicios: exercicios || itens.length, series, volumeKg, treinosMes, fotoUrl
+      data: new Date(), duracaoSeg, tempoIncerto, exercicios: exercicios || itens.length, series, volumeKg, treinosMes, fotoUrl,
+      aoMudarTempo: (seg) => { if (crono) crono.corrigir(treinoId, hoje, seg); }
     });
   }
 
@@ -2193,6 +2271,7 @@ class Component extends DCLogic {
       acc.gordura_g += s.gordura_g; acc.fibra_g += s.fibra_g;
       return acc;
     }, { kcal: 0, proteina_g: 0, carboidrato_g: 0, gordura_g: 0, fibra_g: 0 });
+    const verCrono = (id) => { const c = this._cronometro(); return c ? c.ver(id, dataLocalStr(), Date.now()) : null; };
     const primeiraRefeicao = refeicoesRaw[0];
     const primeiraRefeicaoItens = primeiraRefeicao ? ((primeiraRefeicao.opcoes && primeiraRefeicao.opcoes[0] && primeiraRefeicao.opcoes[0].itens) || []) : [];
     const humorLabels = ['Muito bem', 'Tranquilo', 'Cansado', 'Com dor'];
@@ -2566,7 +2645,8 @@ class Component extends DCLogic {
         subtitulo: dv.subtitulo,
         qtdLabel: dv.exercicios.length + (dv.exercicios.length === 1 ? ' exercício' : ' exercícios'),
         isHoje: !!(treinoHoje && dv.id === treinoHoje.id),
-        onSelecionar: () => this.setState({ treinoSelecionadoId: dv.id })
+        emAndamento: (() => { const v = verCrono(dv.id); return !!v && !v.finalizado; })(),
+        onSelecionar: () => { this.setState({ treinoSelecionadoId: dv.id }); setTimeout(() => this._tickCrono(), 0); }
       })),
       onVoltarListaTreinos: () => this.setState({ treinoSelecionadoId: null }),
       mostrarDetalheTreino: !!this.state.treinoSelecionadoId,
@@ -2630,7 +2710,25 @@ class Component extends DCLogic {
           };
         };
         const execHoje = this.state.execucoes.find(ex => ex.treino_id === dv.id && ex.data === isoOf(hoje));
+        const crono = execHoje ? null : verCrono(dv.id);
+        const pausado = !!crono && crono.pausado;
+        const minParado = crono ? Math.floor(crono.paradoMs / 60000) : 0;
         return {
+        cronoPodeIniciar: !execHoje && !crono && !dv.semExercicios,
+        cronoAtivo: !!crono,
+        cronoStatus: pausado ? 'Treino pausado' : 'Treino em andamento',
+        cronoCor: pausado ? '#facc15' : '#4ade80',
+        cronoBorda: pausado ? 'rgba(250,204,21,.45)' : 'rgba(74,222,128,.35)',
+        cronoBotao: pausado ? '▶ Continuar' : 'Pausar',
+        cronoBotaoBg: pausado ? '#f97316' : '#131a26',
+        cronoBotaoBorda: pausado ? '#f97316' : '#1e2633',
+        cronoBotaoCor: pausado ? '#ffffff' : '#c7ccd6',
+        cronoParado: !!crono && crono.parado,
+        cronoPergunta: 'Faz ' + Math.floor(minParado / 60) + 'h' + String(minParado % 60).padStart(2, '0') + ' que você não marca nada. Esse tempo foi de treino?',
+        onIniciarCrono: () => this._acaoCrono('iniciar', dv.id),
+        onPausarCrono: () => this._acaoCrono(pausado ? 'retomar' : 'pausar', dv.id),
+        onContarParado: () => this._acaoCrono('contarParado', dv.id, true),
+        onDescontarParado: () => this._acaoCrono('contarParado', dv.id, false),
         nome: dv.nome,
         subtitulo: dv.subtitulo,
         semExercicios: dv.semExercicios,
