@@ -24,7 +24,7 @@
 <script src="js/avaliacao-pdf.js"></script>
 <script src="js/fotos-evolucao.js?v=4"></script>
 <script src="js/foto-perfil.js?v=2"></script>
-<script src="js/card-treino.js?v=4"></script>
+<script src="js/card-treino.js?v=5"></script>
 <script src="assets/app-aluno/64d5e401-7786-420f-9671-63290da489fe.js"></script>
 </head>
 <body>
@@ -1889,8 +1889,8 @@ class Component extends DCLogic {
     });
   }
 
-  // Card de story do treino do dia (js/card-treino.js). Tempo de treino =
-  // da 1ª série/exercício marcado hoje até a finalização (created_at).
+  // Card de story do treino do dia. O tempo sai das marcações de hoje
+  // (CardTreino.calcularDuracao, js/card-treino.js).
   async onCompartilharTreino(treinoId) {
     if (typeof CardTreino === 'undefined') return;
     const hoje = dataLocalStr();
@@ -1924,18 +1924,15 @@ class Component extends DCLogic {
       series += feitasEx;
       if (feitasEx > 0 || this.state.exerciciosFeitos[te.id]) exercicios++;
     });
-    let duracaoSeg = 0;
+    let duracaoSeg = 0, tempoIncerto = true;
     if (ids.length) {
       const [{ data: s1 }, { data: s2 }] = await Promise.all([
-        supabaseClient.from('treino_serie_execucoes').select('created_at').in('treino_exercicio_id', ids).eq('data', hoje).order('created_at', { ascending: true }).limit(1),
-        supabaseClient.from('treino_exercicio_execucoes').select('created_at').in('treino_exercicio_id', ids).eq('data', hoje).order('created_at', { ascending: true }).limit(1)
+        supabaseClient.from('treino_serie_execucoes').select('created_at').in('treino_exercicio_id', ids).eq('data', hoje),
+        supabaseClient.from('treino_exercicio_execucoes').select('created_at').in('treino_exercicio_id', ids).eq('data', hoje)
       ]);
-      const inicios = [s1 && s1[0], s2 && s2[0]].filter(Boolean).map(r => new Date(r.created_at).getTime());
-      if (inicios.length) {
-        const fim = exec ? new Date(exec.created_at).getTime() : Date.now();
-        const seg = Math.round((fim - Math.min(...inicios)) / 1000);
-        if (seg >= 120 && seg <= 5 * 3600) duracaoSeg = seg;
-      }
+      const marcas = (s1 || []).concat(s2 || []).map(r => new Date(r.created_at).getTime());
+      const tempo = CardTreino.calcularDuracao(marcas, exec ? new Date(exec.created_at).getTime() : Date.now(), (s1 || []).length);
+      duracaoSeg = tempo.seg; tempoIncerto = tempo.incerto;
     }
     const mesAtual = hoje.slice(0, 7);
     const treinosMes = new Set(this.state.execucoes.filter(ex => String(ex.data).slice(0, 7) === mesAtual).map(ex => ex.data)).size;
@@ -1947,7 +1944,7 @@ class Component extends DCLogic {
     CardTreino.abrir({
       titulo: tr.nome || 'Treino',
       aluno: this.state.alunoNomeCompleto || this.state.alunoNome || '',
-      data: new Date(), duracaoSeg, exercicios: exercicios || itens.length, series, volumeKg, treinosMes, fotoUrl
+      data: new Date(), duracaoSeg, tempoIncerto, exercicios: exercicios || itens.length, series, volumeKg, treinosMes, fotoUrl
     });
   }
 

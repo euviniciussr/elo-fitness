@@ -42,6 +42,29 @@
     const h = Math.floor(seg / 3600), m = Math.floor((seg % 3600) / 60), s = Math.floor(seg % 60);
     return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') : m + ':' + String(s).padStart(2, '0');
   }
+
+  // Tempo de treino = soma dos intervalos entre as marcações do dia (séries
+  // e exercícios) até a finalização. Intervalo acima de PAUSA_MAX não conta:
+  // é quem esqueceu de finalizar ou parou e voltou depois. Nos treinos reais
+  // os intervalos normais vão até uns 85 min (quem marca tudo no fim) e os
+  // esquecimentos começam em 143. Finalizar antes de marcar não encurta o
+  // tempo. `incerto` = vale pedir pro aluno conferir.
+  const PAUSA_MAX = 90 * 60000;
+  function calcularDuracao(marcas, fimMs, series) {
+    const ts = (marcas || []).slice().sort((a, b) => a - b);
+    if (!ts.length) return { seg: 0, incerto: true };
+    if (fimMs > ts[0]) { ts.push(fimMs); ts.sort((a, b) => a - b); }
+    let ms = 0, pausa = false;
+    for (let i = 1; i < ts.length; i++) {
+      const d = ts[i] - ts[i - 1];
+      if (d > PAUSA_MAX) pausa = true; else ms += d;
+    }
+    const seg = Math.round(ms / 1000);
+    if (seg < 120) return { seg: 0, incerto: true };
+    // Menos de 75s por série (com o descanso) = marcou tudo depois.
+    return { seg, incerto: pausa || (series >= 6 && seg / series < 75) };
+  }
+
   function fmtNum(n) { return Math.round(n).toLocaleString('pt-BR'); }
 
   function texto(ctx, str, x, y, fonte, cor, alinh, sombra) {
@@ -179,6 +202,10 @@
     };
     const tempo = q('tempo');
     if (d.duracaoSeg > 0) tempo.value = Math.round(d.duracaoSeg / 60);
+    if (d.tempoIncerto) {
+      tempo.parentElement.style.borderColor = LARANJA;
+      q('dica').innerHTML = '<b style="color:' + LARANJA + ';">' + (d.duracaoSeg > 0 ? 'Confira o tempo do treino' : 'Coloque o tempo do treino') + '</b> no campo ⏱ antes de compartilhar.';
+    }
     tempo.oninput = () => {
       const m = parseInt(tempo.value, 10);
       d.duracaoSeg = m > 0 && m <= 600 ? m * 60 : 0;
@@ -215,5 +242,5 @@
     };
   }
 
-  window.CardTreino = { abrir, desenhar, fmtDuracao };
+  window.CardTreino = { abrir, desenhar, fmtDuracao, calcularDuracao };
 })();
