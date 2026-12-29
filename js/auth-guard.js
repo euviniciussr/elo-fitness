@@ -168,6 +168,9 @@ function diffDias(deStr, ateStr) {
 // Compensa com padding-top no body do tamanho real do banner renderizado
 // (varia com quebra de linha em telas estreitas) e recalcula no resize.
 function inserirBannerFixo(banner) {
+  // No celular as páginas forçam display:block em todo div do body que não
+  // comece com "pf-", e o botão do aviso cobria o texto.
+  banner.className = 'pf-aviso-assinatura';
   document.body.prepend(banner);
   const ajustar = () => { document.body.style.paddingTop = banner.offsetHeight + 'px'; };
   ajustar();

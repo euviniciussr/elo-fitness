@@ -33,6 +33,20 @@ async function assinaturaViva(id: string): Promise<boolean> {
   }
 }
 
+// Cobrança da assinatura criada pelo checkout (só existe depois que o cartão
+// foi cadastrado).
+async function pagamentoDoCheckout(checkoutId: string | null): Promise<any> {
+  if (!checkoutId) return null;
+  const lista = await asaasFetch(`/payments?checkoutSession=${encodeURIComponent(checkoutId)}&limit=10`);
+  return (lista.data || []).find((p: any) => p.subscription && !p.deleted) || null;
+}
+
+async function gravarAssinatura(userId: string, pagamento: any): Promise<void> {
+  const { error } = await serviceClient().from("trainers")
+    .update({ asaas_subscription_id: pagamento.subscription, asaas_customer_id: pagamento.customer }).eq("id", userId);
+  if (error) throw error;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -49,7 +63,7 @@ Deno.serve(async (req) => {
     if (!user) return jsonResponse({ error: "Não autenticado." }, 401);
 
     const { data: trainer } = await supabase.from("trainers")
-      .select("status_assinatura, trial_termina_em, asaas_subscription_id").eq("id", user.id).single();
+      .select("status_assinatura, trial_termina_em, asaas_subscription_id, asaas_checkout_id").eq("id", user.id).single();
     if (!trainer) return jsonResponse({ error: "Trainer não encontrado." }, 404);
 
     const { data: plano } = await supabase.from("planos_assinatura").select("nome, valor").eq("id", plano_id).eq("ativo", true).single();
@@ -57,8 +71,20 @@ Deno.serve(async (req) => {
 
     // Uma segunda assinatura não substitui a primeira no Asaas: as duas
     // cobrariam o cartão todo mês.
-    if (trainer.asaas_subscription_id && ["trial", "ativo"].includes(trainer.status_assinatura)
-        && await assinaturaViva(trainer.asaas_subscription_id)) {
+    // A pessoa pode ter cadastrado o cartão e fechado a aba antes de voltar
+    // pra tela de sucesso, então confere também o último checkout no Asaas.
+    let jaAssinou = false;
+    if (["trial", "ativo"].includes(trainer.status_assinatura)) {
+      jaAssinou = !!trainer.asaas_subscription_id && await assinaturaViva(trainer.asaas_subscription_id);
+      if (!jaAssinou) {
+        const pagamento = await pagamentoDoCheckout(trainer.asaas_checkout_id);
+        if (pagamento && await assinaturaViva(pagamento.subscription)) {
+          await gravarAssinatura(user.id, pagamento);
+          jaAssinou = true;
+        }
+      }
+    }
+    if (jaAssinou) {
       return jsonResponse({ aviso: "Você já tem uma assinatura com cartão cadastrado. Pra trocar de plano, fale com o suporte da Elo — assim você não é cobrado duas vezes." });
     }
 
@@ -98,16 +124,10 @@ Deno.serve(async (req) => {
 async function confirmar(req: Request): Promise<Response> {
   const { data: { user } } = await callerClient(req).auth.getUser();
   if (!user) return jsonResponse({ error: "Não autenticado." }, 401);
-  const svc = serviceClient();
-  const { data: trainer } = await svc.from("trainers").select("asaas_checkout_id").eq("id", user.id).maybeSingle();
-  if (!trainer || !trainer.asaas_checkout_id) return jsonResponse({ cadastrado: false });
-
-  const lista = await asaasFetch(`/payments?checkoutSession=${encodeURIComponent(trainer.asaas_checkout_id)}&limit=10`);
-  const pagamento = (lista.data || []).find((p: any) => p.subscription && !p.deleted);
+  const { data: trainer } = await serviceClient().from("trainers").select("asaas_checkout_id").eq("id", user.id).maybeSingle();
+  const pagamento = await pagamentoDoCheckout(trainer ? trainer.asaas_checkout_id : null);
   if (!pagamento) return jsonResponse({ cadastrado: false });
 
-  const { error } = await svc.from("trainers")
-    .update({ asaas_subscription_id: pagamento.subscription, asaas_customer_id: pagamento.customer }).eq("id", user.id);
-  if (error) throw error;
+  await gravarAssinatura(user.id, pagamento);
   return jsonResponse({ cadastrado: true, primeira_cobranca: pagamento.dueDate });
 }
