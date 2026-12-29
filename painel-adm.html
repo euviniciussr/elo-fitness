@@ -336,6 +336,9 @@ async function carregarDados() {
   STATE.resumo = {};
   (resumoRes.data || []).forEach(function (r) { STATE.resumo[r.trainer_id] = r; });
   STATE.resumoOk = !resumoRes.error;
+  // Problemas de cobrança em aberto (migration 0081).
+  const alertasRes = await supabaseClient.from('alertas_cobranca').select('*').is('resolvido_em', null).order('created_at', { ascending: false });
+  STATE.alertasCobranca = alertasRes.data || [];
   // Antes da migration 0076 não existe valor_liquido: refaz sem a coluna.
   if (compRes.error && /valor_liquido/.test(compRes.error.message)) {
     compRes = await supabaseClient.from('compras_produto').select('id, produto_id, trainer_id, valor, status, tipo, pago_em, created_at');
@@ -509,6 +512,7 @@ function renderDashboardOverview(app) {
   statusPanel.appendChild(leg);
   app.appendChild(statusPanel);
 
+  renderAlertasCobranca(app);
   renderAlertas(app, raw);
 
   const alunosPorTrainer = {};
@@ -531,6 +535,30 @@ function renderDashboardOverview(app) {
 
 function titlesLabel(pagina) {
   return { receita: 'Receita', usuarios: 'Usuários' }[pagina] || pagina;
+}
+
+function renderAlertasCobranca(app) {
+  const lista = STATE.alertasCobranca || [];
+  if (!lista.length) return;
+  const panel = el('<div class="panel" style="border-color:#f87171;margin-bottom:16px;"><h3>Problemas na cobrança<span class="cnt">' + lista.length + '</span></h3><div class="panel-sub">Você também recebe estes avisos por e-mail</div></div>');
+  lista.forEach(function (a) {
+    const t = STATE.raw.trainers.find(function (x) { return x.id === a.trainer_id; });
+    const row = el('<div class="at-item"><div class="at-info">' +
+      '<div class="at-motivo" style="color:#f87171;">' + esc(a.mensagem) + '</div>' +
+      '<div class="at-det">' + (t ? esc(t.nome || t.email) + ' · ' : '') + new Date(a.created_at).toLocaleString('pt-BR') + '</div>' +
+      (a.detalhe ? '<div class="at-det" style="overflow-wrap:anywhere;">' + esc(a.detalhe) + '</div>' : '') +
+      '</div><div class="at-acoes">' + (t ? '<button class="btn-mini" data-ficha>Ver ficha</button>' : '') +
+      '<button class="btn-mini" data-ok>Já resolvi</button></div></div>');
+    if (t) row.querySelector('[data-ficha]').addEventListener('click', function () { abrirFichaTrainer(t.id); });
+    row.querySelector('[data-ok]').addEventListener('click', async function () {
+      const { error } = await supabaseClient.from('alertas_cobranca').update({ resolvido_em: new Date().toISOString() }).eq('id', a.id);
+      if (error) { alert('Não foi possível marcar como resolvido: ' + error.message); return; }
+      STATE.alertasCobranca = STATE.alertasCobranca.filter(function (x) { return x.id !== a.id; });
+      render();
+    });
+    panel.appendChild(row);
+  });
+  app.appendChild(panel);
 }
 
 function renderAlertas(app, raw) {
@@ -1405,7 +1433,7 @@ function listasAtencao(raw) {
 function atualizarBadgeAtencao() {
   const n = document.getElementById('nav-atencao-n');
   if (!n || !STATE.raw) return;
-  const total = listasAtencao(STATE.raw).reduce(function (s, g) { return s + g.itens.length; }, 0);
+  const total = listasAtencao(STATE.raw).reduce(function (s, g) { return s + g.itens.length; }, 0) + (STATE.alertasCobranca || []).length;
   n.textContent = total ? String(total) : '';
 }
 
@@ -1432,6 +1460,7 @@ function renderAtencao(app) {
   const raw = STATE.raw;
   const grupos = listasAtencao(raw);
   const total = grupos.reduce(function (s, g) { return s + g.itens.length; }, 0);
+  renderAlertasCobranca(app);
   app.appendChild(el('<div class="cards">' + grupos.map(function (g) {
     return cardHTML(g.titulo, String(g.itens.length), false, null, g.itens.length > 0);
   }).join('') + '</div>'));
@@ -1439,6 +1468,7 @@ function renderAtencao(app) {
     app.appendChild(el('<div class="panel" style="border-color:var(--borda-aviso);"><b style="color:#f97316;">Último acesso e uso ainda indisponíveis.</b> <span style="font-size:12.5px;color:var(--texto-2);">Aplique a migration 0075 no Supabase pra liberar "Pagantes sumidos" e "Ainda sem aluno".</span></div>'));
   }
   if (!total) {
+    if ((STATE.alertasCobranca || []).length) return;
     app.appendChild(el('<div class="panel"><div class="empty-panel"><strong>Tudo em dia</strong>Nenhum personal precisando de ação agora.</div></div>'));
     return;
   }

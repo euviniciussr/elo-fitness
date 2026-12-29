@@ -14,6 +14,7 @@
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
 import { callerClient, serviceClient } from "../_shared/supabase.ts";
 import { asaasFetch } from "../_shared/asaas.ts";
+import { avisarAdmin } from "../_shared/alerta.ts";
 
 function amanha(): string {
   const d = new Date();
@@ -50,6 +51,7 @@ async function gravarAssinatura(userId: string, pagamento: any): Promise<void> {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
+  let trainerId: string | null = null;
   try {
     const body = await req.json().catch(() => ({}));
     if (body.acao === "confirmar") return await confirmar(req);
@@ -61,6 +63,7 @@ Deno.serve(async (req) => {
     const supabase = callerClient(req);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return jsonResponse({ error: "Não autenticado." }, 401);
+    trainerId = user.id;
 
     const { data: trainer } = await supabase.from("trainers")
       .select("status_assinatura, trial_termina_em, asaas_subscription_id, asaas_checkout_id").eq("id", user.id).single();
@@ -117,6 +120,13 @@ Deno.serve(async (req) => {
     return jsonResponse({ link: checkout.link, primeira_cobranca: primeiraCobranca });
   } catch (err) {
     console.error("[asaas-checkout] falhou:", err);
+    // Só de quem está logado, e uma vez por dia por pessoa.
+    if (trainerId) {
+      await avisarAdmin(serviceClient(), {
+        chave: `checkout:${trainerId}:${new Date().toISOString().slice(0, 10)}`, tipo: "checkout_falhou", trainerId,
+        mensagem: "Um personal tentou assinar e o link de pagamento falhou", detalhe: String(err),
+      });
+    }
     return jsonResponse({ error: "Não foi possível gerar o checkout." }, 500);
   }
 });
